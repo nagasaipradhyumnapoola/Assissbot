@@ -89,6 +89,8 @@ class Agent {
   private awaitingOk = false
   /** True while a taught workflow is being replayed (kept across its approval continuations). */
   private replaying = false
+  /** History length when the current replay began; replay turns are dropped when it ends. */
+  private replayFrom = -1
 
   reset() { this.history = []; this.lastReply = '' }
 
@@ -208,7 +210,10 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
       // ── Deterministic fast path: no AI call, works offline ────────────────
       if (approved.size === 0) {
         const say = (text: string) => { this.lastReply = text; activity.add({ kind: 'reply', summary: text, evidence: 'on-device command' }); emit({ type: 'reply', text }); emit({ type: 'phase', phase: 'idle' }) }
-        this.replaying = false // a new request ends any replay
+        // A new request ends any replay, and the replay's turns (screen-sourced labels) leave the history.
+        if (this.replaying && this.replayFrom >= 0) this.history = this.history.slice(0, this.replayFrom)
+        this.replaying = false
+        this.replayFrom = -1
         let cmd = match(userText)
         // ── Teach Once ──
         if (teach.recording) {
@@ -260,15 +265,17 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
         const wf = wfName ? teach.find(wfName) : null
         if (wf) {
           // Replay goes through the normal loop: every step is re-observed and policy-gated.
-          task.start(userText)
+          task.start(userText, { replay: true })
           prompt = replayPrompt(wf)
           this.replaying = true
+          this.replayFrom = this.history.length
         } else if (cmd?.kind === 'resume' || cmd?.kind === 'discard') {
           const t = task.get()
           if (!t) { say('There is no unfinished task to continue.'); return }
           if (cmd.kind === 'discard') { task.finish(); say(`Okay, I dropped “${t.goal}”.`); return }
           task.resume()
           prompt = resumePrompt(t)
+          if (t.replay) { this.replaying = true; this.replayFrom = this.history.length } // still a replay: stricter policy
         } else {
           if (cmd && (await this.local(cmd, emit))) return
           task.start(userText)

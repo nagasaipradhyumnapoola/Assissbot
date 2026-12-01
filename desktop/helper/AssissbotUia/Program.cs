@@ -751,7 +751,7 @@ internal static class Teach
     private static HashSet<int> _exclude = new();
     private static AutomationElement? _focusedEdit;
     private static string _editStart = "";
-    private static string _editTitle = "";
+    private static string? _editTitle;
     private static AutomationEventHandler? _invoked, _selected;
     private static AutomationFocusChangedEventHandler? _focus;
 
@@ -815,7 +815,7 @@ internal static class Teach
     }
 
     /** Title of the element's OWN top-level window (not whatever happens to be in front). */
-    private static string WindowTitleOf(AutomationElement el)
+    private static string? WindowTitleOf(AutomationElement el)
     {
         try
         {
@@ -828,9 +828,10 @@ internal static class Teach
                 node = parent;
             }
             var h = new IntPtr(node.Current.NativeWindowHandle);
-            return h != IntPtr.Zero ? Native.Title(h) : (node.Current.Name ?? "");
+            var t = h != IntPtr.Zero ? Native.Title(h) : (node.Current.Name ?? "");
+            return string.IsNullOrWhiteSpace(t) ? null : t;
         }
-        catch { return ""; }
+        catch { return null; } // unknown owner: the caller drops the step (fail closed)
     }
 
     private static void Record(AutomationElement? el, string kind, string? value = null, string? ownerTitle = null)
@@ -840,6 +841,9 @@ internal static class Teach
         {
             var pid = el.Current.ProcessId;
             if (_exclude.Contains(pid) || el.Current.IsPassword) return;
+            // Without the owning window we cannot rule out a private app: record nothing.
+            var title = kind == "type" ? ownerTitle : WindowTitleOf(el);
+            if (string.IsNullOrWhiteSpace(title)) return;
             var label = (el.Current.Name ?? "").Trim();
             if (label.Length == 0) label = (el.Current.AutomationId ?? "").Trim();
             if (label.Length == 0 && kind != "type") return; // nothing a human (or replay) could name
@@ -848,7 +852,7 @@ internal static class Teach
                 ["event"] = "teach",
                 ["kind"] = kind,
                 ["process"] = Native.ProcessName(pid),
-                ["title"] = ownerTitle ?? WindowTitleOf(el),
+                ["title"] = title,
                 ["label"] = label.Length > 120 ? label[..120] : label,
                 ["controlType"] = el.Current.ControlType.ProgrammaticName.Replace("ControlType.", "")
             };

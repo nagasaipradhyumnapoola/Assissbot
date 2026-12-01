@@ -57,6 +57,8 @@ export interface ActiveTask {
   steps: string[]
   /** running = Assissbot was mid-task when it last quit; paused = stopped, failed or awaiting OK. */
   state: 'running' | 'paused'
+  /** The task is a Teach Once replay: its prompt carries screen-sourced labels (stricter policy). */
+  replay?: boolean
 }
 const TASK_TTL = 24 * 60 * 60 * 1000
 let activeTask: ActiveTask | null | undefined
@@ -71,8 +73,8 @@ export const task = {
     if (activeTask && Date.now() - activeTask.updatedAt > TASK_TTL) { activeTask = null; saveTask() }
     return activeTask
   },
-  start(goal: string) {
-    activeTask = { goal: redact(goal).slice(0, 400), startedAt: Date.now(), updatedAt: Date.now(), steps: [], state: 'running' }
+  start(goal: string, opts: { replay?: boolean } = {}) {
+    activeTask = { goal: redact(goal).slice(0, 400), startedAt: Date.now(), updatedAt: Date.now(), steps: [], state: 'running', replay: !!opts.replay }
     saveTask()
   },
   resume() { const t = task.get(); if (t) { t.state = 'running'; t.updatedAt = Date.now(); saveTask() } },

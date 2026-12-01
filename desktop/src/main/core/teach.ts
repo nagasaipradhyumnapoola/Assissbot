@@ -47,7 +47,8 @@ function onTeachEvent(e: { kind?: string; process?: string; title?: string; labe
   const process = String(e.process ?? '')
   const title = String(e.title ?? '')
   // Never record inside Assissbot itself or in private apps (banking, UPI, password managers).
-  if (!process || OWN.test(process) || isPrivate(process, title)) return
+  // No owning-window title → cannot prove it is not a private app → do not record.
+  if (!process || !title.trim() || OWN.test(process) || isPrivate(process, title)) return
   const kind = e.kind === 'select' || e.kind === 'type' ? e.kind : 'click'
   const steps = recording.steps
   if (steps.length >= MAX_STEPS) return

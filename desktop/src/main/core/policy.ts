@@ -79,7 +79,9 @@ const TRUSTED_SUBDOMAINS = new Set([
   'music.youtube.com', 'web.whatsapp.com', 'outlook.live.com', 'outlook.office.com'
 ])
 /** Redirectors and pages that forward visitors or their data elsewhere, even on trusted sites. */
-const REDIRECT_PATH = /^\/(url|redirect|redir|out|away|l\.php|link|linkout|r|exit|safe_?browsing)(\/|$)/i
+const REDIRECT_PATH = /^\/(url|redirect|redir|out|away|l\.php|link|linkout|r|exit|safe_?browsing|amp|s)(\/|$)/i
+/** A path segment that looks like a host name or URL (contains a dot, a colon or "%") can point elsewhere. */
+const FOREIGN_SEGMENT = /[.:%@]/
 
 /**
  * Opens without asking only when the link cannot carry data to a third party: https, default port,
@@ -93,6 +95,7 @@ export function isTrustedUrl(raw: string): boolean {
   if (u.protocol !== 'https:' || u.username || u.password || u.port) return false
   if (u.search || u.hash || raw.includes('?') || raw.includes('#')) return false
   if (u.pathname.length > 80 || REDIRECT_PATH.test(u.pathname)) return false
+  if (u.pathname.split('/').some((seg) => FOREIGN_SEGMENT.test(seg))) return false
   const host = u.hostname.toLowerCase().replace(/\.$/, '')
   if (TRUSTED_SUBDOMAINS.has(host) || /^[a-z]{2,3}(-[a-z]+)?\.(m\.)?wikipedia\.org$/.test(host)) return true
   return TRUSTED_SITES.some((d) => host === d || host === 'www.' + d || host === 'm.' + d)
