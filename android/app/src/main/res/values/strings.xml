@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Assissbot</string>
+    <string name="accessibility_service_label">Assissbot Agent</string>
+    <string name="accessibility_service_description">Allows Assissbot to read screen content, click elements, and type text so the assistant can carry out authorized actions on your phone and make your device accessible by voice.</string>
+</resources>

@@ -1,0 +1,33 @@
+appId: com.assissbot.desktop
+productName: Assissbot
+copyright: Copyright © 2026 Assissbot
+directories:
+  output: dist
+  buildResources: build
+files:
+  - out/**
+  - package.json
+  - "!**/*.map"
+extraResources:
+  - from: resources/helper
+    to: helper
+  - from: resources/icon.png
+    to: icon.png
+asar: true
+win:
+  target:
+    - target: nsis
+      arch: [x64]
+  icon: build/icon.ico
+  artifactName: Assissbot-Setup-${version}.${ext}
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+  shortcutName: Assissbot
+  uninstallDisplayName: Assissbot
+  installerIcon: build/icon.ico
+  uninstallerIcon: build/icon.ico
+npmRebuild: false

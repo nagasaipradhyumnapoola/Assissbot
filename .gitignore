@@ -1,0 +1,27 @@
+*.iml
+.gradle
+/local.properties
+/.idea
+.DS_Store
+/build
+/captures
+.externalNativeBuild
+.cxx
+local.properties
+
+# Assissbot additions
+build/
+app/build/
+*.apk
+*.aab
+.kotlin/
+bin/
+obj/
+node_modules/
+out/
+dist/
+
+# desktop
+desktop/.dev-secrets.json
+desktop/resources/helper/
+desktop/dist/

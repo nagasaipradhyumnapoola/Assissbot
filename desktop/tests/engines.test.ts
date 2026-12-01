@@ -1,0 +1,188 @@
+import { describe, expect, it } from 'vitest'
+import type { ScreenElement, ScreenObservation } from '@shared/types'
+import { diff, narrate, parseMoney } from '../src/main/core/delta'
+import { authorize, classify, signature } from '../src/main/core/policy'
+import { match } from '../src/main/core/router'
+import { isPrivate, isSensitive, redact } from '../src/main/core/sensitive'
+
+const el = (key: string, label: string, extra: Partial<ScreenElement> = {}): ScreenElement => ({
+  key, runtimeId: key, role: 'text', label, value: '', bounds: [0, 0, 10, 10], enabled: true, focused: false,
+  invokable: false, editable: false, scrollable: false, checked: false, selected: false, ...extra
+})
+const obs = (v: number, elements: ScreenElement[], process = 'brave', title = 'Checkout'): ScreenObservation =>
+  ({ version: v, hwnd: 1, process, title, timestamp: v, elements, private: false })
+
+describe('Delta engine', () => {
+  it('announces a checkout price increase with the difference (scenario 31)', () => {
+    const d = diff(obs(1, [el('aid:total#1', 'Total ₹199')]), obs(2, [el('aid:total#1', 'Total ₹239')]))
+    const price = d.changes.find((c) => c.kind === 'price')!
+    expect(price.importance).toBe('high')
+    expect(price.description).toContain('₹199')
+    expect(price.description).toContain('+₹40')
+    expect(narrate(d).startsWith('Total increased')).toBe(true)
+  })
+  it('suppresses unchanged screens (scenario 29)', () => {
+    expect(diff(obs(1, [el('a', 'x')]), obs(2, [el('a', 'x')])).changes).toHaveLength(0)
+  })
+  it('flags errors and dialogs as high importance', () => {
+    const d = diff(obs(1, [el('a', 'Amount')]), obs(2, [el('a', 'Amount'), el('b', 'Payment failed: insufficient balance'), el('c', 'Are you sure?', { role: 'dialog' })]))
+    const kinds = d.changes.filter((c) => c.importance === 'high').map((c) => c.kind)
+    expect(kinds).toContain('error')
+    expect(kinds).toContain('dialog')
+  })
+  it('counts minor changes instead of dropping them (scenario 30)', () => {
+    const d = diff(obs(1, [el('a', 'A')]), obs(2, [el('a', 'A'), ...[1, 2, 3, 4, 5].map((i) => el(`n${i}`, `x${i}`))]))
+    expect(narrate(d, 3)).toContain('2 more minor changes')
+  })
+  it('ignores moved elements', () => {
+    expect(diff(obs(1, [el('rt:1', 'Settings')]), obs(2, [el('rt:9', 'Settings')])).changes).toHaveLength(0)
+  })
+  it('parses rupee formats', () => {
+    expect(parseMoney('Rs. 1,299')!.amount).toBe(1299)
+    expect(parseMoney('INR 50')!.symbol).toBe('₹')
+  })
+})
+
+describe('Authorization policy', () => {
+  const notepad = { process: 'notepad', title: 'Untitled - Notepad' }
+  it('consequential actions always need confirmation at every autonomy level', () => {
+    for (const level of ['guide', 'assist', 'delegate'] as const) {
+      expect(authorize('files', { action: 'delete', name: 'a.txt' }, level, false).decision).toBe('confirm')
+    }
+  })
+  it('clicking Send/Pay/Delete through screen control is consequential', () => {
+    expect(classify('screen', { action: 'click', target: 'Send' }, { process: 'whatsapp', targetLabel: 'Send' })).toBe('consequential')
+    expect(classify('screen', { action: 'click', target: 'Place order' }, { process: 'chrome', title: 'Amazon', targetLabel: 'Place order' })).toBe('consequential')
+    expect(classify('screen', { action: 'click', target: 'File' }, { ...notepad, targetLabel: 'File' })).toBe('reversible')
+  })
+  it('terminals and system settings: every interaction is consequential, leaving is not', () => {
+    expect(classify('screen', { action: 'type', text: 'rm -rf' }, { process: 'WindowsTerminal' })).toBe('consequential')
+    expect(classify('screen', { action: 'key', keys: 'enter' }, { process: 'powershell' })).toBe('consequential')
+    expect(classify('screen', { action: 'click', target: 'Bluetooth' }, { process: 'SystemSettings' })).toBe('consequential')
+    expect(classify('screen', { action: 'back' }, { process: 'cmd' })).toBe('reversible')
+  })
+  it('Enter in a chat or a shop is consequential; Enter in Notepad is not', () => {
+    expect(classify('screen', { action: 'key', keys: 'Enter' }, { process: 'Telegram' })).toBe('consequential')
+    expect(classify('screen', { action: 'key', keys: 'enter' }, { process: 'chrome', title: 'Gmail - Inbox' })).toBe('consequential')
+    expect(classify('screen', { action: 'key', keys: 'enter' }, notepad)).toBe('reversible') // editor
+    expect(classify('screen', { action: 'key', keys: 'alt+f4' }, notepad)).toBe('consequential')
+  })
+  it('unknown foreground or ambiguous targets fail safe', () => {
+    expect(classify('screen', { action: 'click', target: 'OK' }, {})).toBe('consequential')
+    expect(classify('screen', { action: 'click', target: 'OK' }, { ...notepad, ambiguous: true })).toBe('consequential')
+  })
+  it('guide mode only reads on its own', () => {
+    expect(authorize('screen', { action: 'read' }, 'guide', false, notepad).decision).toBe('allow')
+    expect(authorize('open_app', { name: 'Notepad' }, 'guide', false).decision).toBe('confirm')
+    expect(authorize('open_app', { name: 'Notepad' }, 'assist', false).decision).toBe('allow')
+  })
+  it('approval is bound to the exact target and content', () => {
+    const a = signature('files', { action: 'write', name: 'a.txt', content: 'hi' })
+    expect(a).toBe(signature('files', { content: 'hi', name: 'a.txt', action: 'write' }))
+    expect(a).not.toBe(signature('files', { action: 'write', name: 'b.txt', content: 'hi' }))
+    expect(signature('files', { action: 'x', __target: 'y' })).toBe(signature('files', { action: 'x' }))
+  })
+  it('liking, reposting, following and replying on social sites are consequential', () => {
+    const x = { process: 'brave', title: 'Elon Musk (@elonmusk) / X' }
+    expect(classify('screen', { action: 'click', target: 'Like' }, { ...x, targetLabel: '1.2K Likes. Like' })).toBe('consequential')
+    expect(classify('screen', { action: 'click', target: 'Repost' }, { ...x, targetLabel: 'Repost' })).toBe('consequential')
+    expect(classify('screen', { action: 'click', target: 'Follow' }, { ...x, targetLabel: 'Follow @elonmusk' })).toBe('consequential')
+    // Navigation tabs that merely contain those words are not.
+    expect(classify('screen', { action: 'click', target: 'Likes' }, { ...x, targetLabel: 'Likes' })).toBe('reversible')
+    expect(classify('screen', { action: 'click', target: 'Replies' }, { ...x, targetLabel: 'Replies' })).toBe('reversible')
+  })
+  it('open_app accepts only plain app names', () => {
+    expect(classify('open_app', { name: 'Notepad' })).toBe('reversible')
+    expect(classify('open_app', { name: 'cmd.exe /c del' })).toBe('consequential')
+    expect(classify('open_app', { name: 'ms-settings:' })).toBe('consequential')
+    expect(classify('open_app', { name: 'C:\\Windows\\System32\\calc' })).toBe('consequential')
+    expect(classify('open_app', { name: 'evil.bat' })).toBe('consequential')
+  })
+  it('keys are allowlisted, normalized, and win-combos are consequential', () => {
+    const ctx = { process: 'chrome', title: 'Docs' }
+    expect(classify('screen', { action: 'key', keys: 'Shift+Ctrl+Tab' }, ctx)).toBe('reversible')
+    expect(classify('screen', { action: 'key', keys: 'win+r' }, ctx)).toBe('consequential')
+    expect(classify('screen', { action: 'key', keys: 'ctrl+s' }, ctx)).toBe('consequential')
+    expect(classify('screen', { action: 'key', keys: 'enter' }, ctx)).toBe('consequential')
+    expect(classify('screen', { action: 'key', keys: 'enter' }, { ...ctx, focusedClass: 'OmniboxViewViews', focusedInWeb: false })).toBe('reversible')
+    // A page element spoofing the class is inside web content → consequential.
+    expect(classify('screen', { action: 'key', keys: 'enter' }, { ...ctx, focusedClass: 'OmniboxViewViews', focusedInWeb: true })).toBe('consequential')
+    expect(classify('undo', {}, { undoRisk: 'consequential' })).toBe('consequential')
+    // A web page cannot make Enter "safe" by labelling a field "search".
+    expect(classify('screen', { action: 'key', keys: 'enter' }, { ...ctx, focusedClass: 'Chrome_RenderWidgetHostHWND' })).toBe('consequential')
+    expect(classify('screen', { action: 'key', keys: 'enter' }, { process: 'code' })).toBe('consequential')
+    expect(classify('screen', { action: 'key', keys: 'space' }, { process: 'notepad' })).toBe('reversible')
+  })
+  it('typing a newline outside an editor is consequential', () => {
+    expect(classify('screen', { action: 'type', text: 'hi\n' }, { process: 'whatsapp' })).toBe('consequential')
+    expect(classify('screen', { action: 'type', text: 'line1\nline2' }, { process: 'notepad' })).toBe('reversible')
+    expect(classify('screen', { action: 'type', text: 'hello' }, { process: 'whatsapp' })).toBe('reversible')
+  })
+  it('private apps: any interaction is consequential even though the title is redacted', () => {
+    const ctx = { process: 'chrome', title: 'Private app', private: true, targetLabel: 'Accounts' }
+    expect(classify('screen', { action: 'click', target: 'Accounts' }, ctx)).toBe('consequential')
+    expect(classify('screen', { action: 'scroll' }, ctx)).toBe('consequential')
+    expect(classify('screen', { action: 'back' }, ctx)).toBe('reversible')
+  })
+  it('saving or forgetting memories needs confirmation; reading does not', () => {
+    expect(classify('memory', { action: 'remember', key: 'k', value: 'v' })).toBe('consequential')
+    expect(classify('memory', { action: 'forget', key: 'k' })).toBe('consequential')
+    expect(classify('memory', { action: 'recall', key: 'k' })).toBe('safe')
+  })
+  it('unknown tools are consequential', () => {
+    expect(classify('make_payment', { amount: 200 })).toBe('consequential')
+  })
+})
+
+describe('Privacy', () => {
+  it('banking pages and password managers are private', () => {
+    expect(isPrivate('chrome', 'HDFC Bank NetBanking')).toBe(true)
+    expect(isPrivate('KeePassXC', 'Passwords.kdbx')).toBe(true)
+    expect(isPrivate('chrome', 'Amazon.in: Shopping')).toBe(false)
+    expect(isSensitive('regedit', 'Registry Editor')).toBe(true)
+  })
+  it('redacts codes and API keys but keeps amounts', () => {
+    expect(redact('Your OTP is 482913')).toBe('Your OTP is ••••')
+    expect(redact('Total ₹1,299')).toBe('Total ₹1,299')
+    expect(redact('839201', { force: true })).toBe('••••')
+    expect(redact('key sk_abcdefghijklmnop1234')).toBe('key ••••')
+    expect(redact('4821', { input: true })).toBe('•••• (hidden)')
+  })
+})
+
+describe('Offline router (scenario 43)', () => {
+  it('handles core commands in English and Hinglish', () => {
+    expect(match('Stop!')).toEqual({ kind: 'stop' })
+    expect(match('band karo')).toEqual({ kind: 'stop' })
+    expect(match('what changed?')).toEqual({ kind: 'changed' })
+    expect(match('Open Notepad')).toEqual({ kind: 'open', app: 'Notepad' })
+    expect(match('YouTube kholo')).toEqual({ kind: 'open', app: 'Youtube' })
+    expect(match('switch to chrome')).toEqual({ kind: 'focus', window: 'Chrome' })
+    expect(match('Undo that')).toEqual({ kind: 'undo' })
+    expect(classify('undo', {})).toBe('reversible')
+    expect(match('What do you see?')).toEqual({ kind: 'look' })
+    expect(classify('look_at_screen', {}, {})).toBe('consequential')
+    expect(classify('look_at_screen', {}, { allowScreenImages: true })).toBe('reversible')
+    expect(classify('notifications', {}, {})).toBe('consequential')
+    expect(classify('notifications', {}, { allowNotificationContent: true })).toBe('safe')
+  })
+  it('never hijacks objectives', () => {
+    expect(match('open WhatsApp and message Ravi')).toBeNull()
+    expect(match('Pay Ravi two hundred rupees')).toBeNull()
+    expect(match('open gmail and reply to Ana')).toBeNull()
+  })
+})
+
+import { spokenAnswer, spokenApproval } from '../src/shared/voice'
+describe('Voice approval', () => {
+  it('needs the card code; a bare yes never approves', () => {
+    expect(spokenApproval('yes', '472')).toBe(false)
+    expect(spokenApproval('confirm 472', '472')).toBe(true)
+    expect(spokenApproval('Confirm four seven two.', '472')).toBe(true)
+    expect(spokenApproval('haan 472', '472')).toBe(true)
+    expect(spokenApproval('confirm 473', '472')).toBe(false)
+    expect(spokenApproval('confirm 472 and also delete everything', '472')).toBe(false)
+    expect(spokenAnswer('confirm 999', '472')).toBe('wrong-code')
+    expect(spokenAnswer('what is this', '472')).toBe('none')
+  })
+})

@@ -1,0 +1,187 @@
+// Assissbot Execution Engine — deterministic authorization policy.
+// The AI only PROPOSES tool calls; this local policy decides before anything runs.
+// It never depends on which AI provider is active. Consequential actions ALWAYS need
+// the user's explicit confirmation, at every autonomy level.
+import type { ActionRisk, AutonomyLevel, Decision } from '@shared/types'
+import { isBrowser, isCommerce, isMessaging, isSensitive } from './sensitive'
+
+export interface ActionContext {
+  process?: string | null
+  title?: string | null
+  /** Window belongs to a private app (banking, payments, passwords). Its title is redacted, so this
+   *  flag — not the title — is what the policy must use. */
+  private?: boolean
+  /** Focused control's native class / automation id (for Enter in a browser address bar). */
+  focusedClass?: string | null
+  /** User allowed sending window pictures for description without asking each time. */
+  allowScreenImages?: boolean
+  allowNotificationContent?: boolean
+  focusedAutomationId?: string | null
+  /** Focused element is inside web page content (verified by the helper). Unknown ⇒ treated as true. */
+  focusedInWeb?: boolean | null
+  /** Risk of the action an "undo" would reverse. */
+  undoRisk?: ActionRisk | null
+  /** Label of the element a click/type will hit (resolved from the live screen). */
+  targetLabel?: string | null
+  /** The query matched several distinct elements. */
+  ambiguous?: boolean
+}
+
+export interface PolicyResult { risk: ActionRisk; decision: Decision; reason: string }
+
+type Input = Record<string, unknown>
+
+const CONSEQUENTIAL_VERBS =
+  /\b(send|pay|payment|transfer|confirm|buy|purchase|order|place order|checkout|book|submit|post|publish|share|delete|remove|uninstall|install|approve|accept|sign|subscribe|donate|withdraw|deposit|unlock|reset|erase|format|block|report|call|reply all|forward|discard|empty trash|sign out|log out|like|unlike|repost|retweet|quote|follow|unfollow|reply|comment|react|upvote|downvote|endorse|connect|join|mute|tweet)\b/i
+
+/** Key combos that only navigate, select or edit locally. Everything else is consequential. */
+const REVERSIBLE_KEYS = new Set([
+  'tab', 'shift+tab', 'up', 'down', 'left', 'right', 'home', 'end', 'pageup', 'pagedown', 'esc', 'escape',
+  'ctrl+c', 'ctrl+v', 'ctrl+x', 'ctrl+a', 'ctrl+z', 'ctrl+y', 'ctrl+f', 'ctrl+l', 'ctrl+t', 'ctrl+tab', 'ctrl+shift+tab',
+  'alt+left', 'alt+right', 'f5', 'ctrl+r', 'ctrl+home', 'ctrl+end', 'backspace', 'f6', 'ctrl+k', 'ctrl+e'
+])
+/** Apps where Enter / a newline just edits a document. */
+// Plain document editors only — no IDEs or tools with built-in terminals.
+const EDITORS = new Set(['notepad', 'notepad++', 'wordpad', 'winword', 'onenote'])
+/** Browser address bars, identified by the browser's own control class / id (not page content). */
+const ADDRESS_BAR = (ctx: ActionContext) =>
+  isBrowser(ctx.process) && ctx.focusedInWeb === false &&
+  (ctx.focusedClass === 'OmniboxViewViews' || ctx.focusedAutomationId === 'urlbar-input')
+const MODIFIER_ORDER = ['ctrl', 'control', 'alt', 'shift', 'win']
+
+/** "Shift+Ctrl+L" → "ctrl+shift+l" so allowlist matching can't be dodged by ordering. */
+export function normalizeKeys(keys: string): string {
+  const parts = keys.toLowerCase().replace(/\s+/g, '').split('+').filter(Boolean).map((k) => (k === 'control' ? 'ctrl' : k === 'return' ? 'enter' : k))
+  const mods = parts.filter((p) => MODIFIER_ORDER.includes(p)).sort((a, b) => MODIFIER_ORDER.indexOf(a) - MODIFIER_ORDER.indexOf(b))
+  const rest = parts.filter((p) => !MODIFIER_ORDER.includes(p))
+  return [...new Set(mods), ...rest].join('+')
+}
+
+const isEditor = (process?: string | null) => EDITORS.has((process ?? '').toLowerCase().replace(/\.exe$/, ''))
+
+const str = (v: unknown) => (typeof v === 'string' ? v : '')
+
+export function classify(tool: string, input: Input, ctx: ActionContext = {}): ActionRisk {
+  const action = str(input.action).toLowerCase().trim()
+  switch (tool) {
+    case 'screen':
+      return classifyScreen(action, input, ctx)
+    case 'open_app':
+      // Only plain app names. Anything path- or URI-like could run arbitrary programs.
+      return /^[\p{L}\p{N} .&'+()-]{1,60}$/u.test(str(input.name)) && !/\.(exe|bat|cmd|ps1|vbs|lnk|msi|scr)$/i.test(str(input.name))
+        ? 'reversible' : 'consequential'
+    case 'open_url':
+    case 'set_reminder':
+    case 'copy_to_clipboard':
+      return 'reversible'
+    case 'undo':
+      // Undo is as risky as what it reverses (undoing a file change is a file change).
+      return ctx.undoRisk === 'consequential' ? 'consequential' : 'reversible'
+    case 'notifications':
+      // Notification text is personal and app-controlled: sending it to the AI needs consent
+      // each time unless the user allowed it.
+      return ctx.allowNotificationContent ? 'safe' : 'consequential'
+    case 'look_at_screen':
+      // Sends a picture of the screen to a cloud model: ask each time unless the user allowed it.
+      return ctx.allowScreenImages ? 'reversible' : 'consequential'
+    case 'compose_email':
+      // Opens a pre-filled draft only; pressing Send is itself gated by the verb rule.
+      return 'reversible'
+    case 'memory':
+      // Saved memories are fed back into every future conversation, so a write could plant
+      // instructions (e.g. from a web page). The user confirms the exact key and value.
+      return ['recall', 'list'].includes(action) ? 'safe' : 'consequential'
+    case 'files':
+      return ['list', 'read'].includes(action) ? 'safe' : 'consequential'
+    default:
+      return 'consequential' // unknown / future tools fail safe
+  }
+}
+
+function classifyScreen(action: string, input: Input, ctx: ActionContext): ActionRisk {
+  const sensitive = !!ctx.private || isSensitive(ctx.process, ctx.title)
+  switch (action) {
+    case 'read':
+    case 'changes':
+    case 'skipped':
+    case 'actions':
+    case 'windows':
+      return 'safe'
+    case 'back':
+    case 'home':
+      return 'reversible' // leaving is how you get OUT of a sensitive screen
+    case 'focus':
+      return 'reversible'
+    case 'scroll':
+      return sensitive ? 'consequential' : 'reversible'
+    case 'key': {
+      const keys = normalizeKeys(str(input.keys))
+      if (sensitive || !ctx.process) return 'consequential'
+      if (keys.split('+').includes('win')) return 'consequential'
+      if (keys === 'enter' || keys === 'space') {
+        // Enter/Space activate or submit. Benign only in editors or an address/search field,
+        // and never in chats or shops.
+        if (isMessaging(ctx.process, ctx.title) || isCommerce(ctx.process, ctx.title)) return 'consequential'
+        if (isEditor(ctx.process) || ADDRESS_BAR(ctx)) return 'reversible'
+        return 'consequential'
+      }
+      return REVERSIBLE_KEYS.has(keys) ? 'reversible' : 'consequential'
+    }
+    case 'click':
+    case 'type': {
+      if (!ctx.process) return 'consequential' // cannot verify what this touches
+      if (sensitive) return 'consequential'
+      const label = [ctx.targetLabel, str(input.target), action === 'click' ? str(input.text) : ''].join(' ')
+      if (action === 'click' && ctx.ambiguous) return 'consequential'
+      // A newline in typed text is an Enter press — it can send a message or submit a form.
+      if (action === 'type' && /[\r\n]/.test(str(input.text)) && !isEditor(ctx.process)) return 'consequential'
+      if (action === 'click' && CONSEQUENTIAL_VERBS.test(label)) return 'consequential'
+      return 'reversible'
+    }
+    default:
+      return 'consequential'
+  }
+}
+
+export function authorize(
+  tool: string,
+  input: Input,
+  autonomy: AutonomyLevel,
+  preApproved: boolean,
+  ctx: ActionContext = {}
+): PolicyResult {
+  const risk = classify(tool, input, ctx)
+  if (risk === 'consequential') {
+    return preApproved
+      ? { risk, decision: 'allow', reason: 'You approved exactly this action.' }
+      : { risk, decision: 'confirm', reason: reasonFor(tool, input, ctx) }
+  }
+  if (autonomy === 'guide' && risk !== 'safe') {
+    return preApproved
+      ? { risk, decision: 'allow', reason: 'You approved this action.' }
+      : { risk, decision: 'confirm', reason: 'Guide mode only observes on its own; confirm to act.' }
+  }
+  return { risk, decision: 'allow', reason: risk === 'safe' ? 'Read-only.' : 'Reversible action within your autonomy level.' }
+}
+
+function reasonFor(tool: string, input: Input, ctx: ActionContext): string {
+  if (tool === 'screen' && isSensitive(ctx.process, ctx.title))
+    return `This is inside ${ctx.process} — terminals, system settings, banking and password apps always need your OK.`
+  if (tool === 'files') return 'Changing, sharing or deleting files needs your OK.'
+  if (tool === 'memory') return 'Saved memories are used in every future conversation, so you confirm exactly what is kept.'
+  if (tool === 'look_at_screen') return 'This sends a picture of the window to the AI service to describe it.'
+  if (tool === 'notifications') return 'This sends the text of your recent notifications to the AI service.'
+  if (tool === 'screen' && str(input.action) === 'key') return 'This key press can send, delete or close something.'
+  if (tool === 'screen') return 'This activates a control that can send, pay, delete or confirm something.'
+  return 'This action can have effects outside your computer.'
+}
+
+/** Stable signature binding an approval to the exact tool + inputs. */
+export function signature(tool: string, input: Input): string {
+  const body = Object.keys(input)
+    .filter((k) => !k.startsWith('__'))
+    .sort()
+    .map((k) => `${k}=${JSON.stringify(input[k])}`)
+    .join(',')
+  return `${tool}(${body})`
+}

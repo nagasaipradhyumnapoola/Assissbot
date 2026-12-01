@@ -1,0 +1,121 @@
+@import "tailwindcss";
+
+/*
+ * Assissbot design tokens — shadcn-style CSS variables on a zinc scale.
+ * Monochrome; colour is reserved for STATE (awaiting / verified / failed / stop).
+ * Depth comes from hairline borders, not shadows. See DESIGN_SYSTEM.md.
+ */
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --background: #ffffff;
+  --foreground: #09090b;
+  --card: #fafafa;
+  --card-raised: #f4f4f5;
+  --muted: #71717a;
+  --faint: #a1a1aa;
+  --border: #e4e4e7;
+  --primary: #09090b;
+  --primary-foreground: #fafafa;
+  --awaiting: #b45309;
+  --verified: #047857;
+  --failed: #b91c1c;
+  --stop: #d70015;
+  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
+}
+
+.dark {
+  --background: #000000;
+  --foreground: #fafafa;
+  --card: #0b0b0d;
+  --card-raised: #131316;
+  --muted: #a1a1aa;
+  --faint: #71717a;
+  --border: #1f1f23;
+  --primary: #fafafa;
+  --primary-foreground: #09090b;
+  --awaiting: #ffb020;
+  --verified: #34d399;
+  --failed: #f87171;
+  --stop: #ff453a;
+}
+
+.contrast {
+  --background: #000000;
+  --foreground: #ffffff;
+  --card: #000000;
+  --card-raised: #000000;
+  --muted: #ffffff;
+  --faint: #e4e4e7;
+  --border: #ffffff;
+  --primary: #ffffff;
+  --primary-foreground: #000000;
+  --awaiting: #ffd60a;
+  --verified: #30d158;
+  --failed: #ff6961;
+  --stop: #ff453a;
+}
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-raised: var(--card-raised);
+  --color-muted: var(--muted);
+  --color-faint: var(--faint);
+  --color-border: var(--border);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-awaiting: var(--awaiting);
+  --color-verified: var(--verified);
+  --color-failed: var(--failed);
+  --color-stop: var(--stop);
+  --font-sans: "Segoe UI Variable Text", "Segoe UI", "Nirmala UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Segoe UI", "Nirmala UI", system-ui, sans-serif;
+  --radius-lg: 14px;
+  --radius-xl: 20px;
+  --radius-2xl: 28px;
+}
+
+html, body, #root { height: 100%; }
+body {
+  margin: 0;
+  background: var(--background);
+  color: var(--foreground);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  letter-spacing: -0.005em;
+  user-select: none;
+  overflow: hidden;
+}
+input, textarea { user-select: text; }
+.selectable { user-select: text; }
+
+/* Window drag regions (frameless window). */
+.drag { -webkit-app-region: drag; }
+.no-drag { -webkit-app-region: no-drag; }
+
+/* Press feedback: the interface confirms it heard the click. */
+.pressable { transition: transform 160ms var(--ease-out), opacity 160ms var(--ease-out); }
+.pressable:active { transform: scale(0.97); }
+
+/* Entrance from 0.95 + fade (never from nothing); exit is faster. */
+@keyframes enter { from { opacity: 0; transform: scale(0.96) translateY(4px); } }
+.enter { animation: enter 240ms var(--ease-out) both; }
+
+@keyframes spin-linear { to { transform: rotate(360deg); } }
+
+/* Thin, quiet scrollbars. */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; border: 3px solid var(--background); }
+::-webkit-scrollbar-track { background: transparent; }
+
+:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; border-radius: 8px; }
+
+@media (prefers-reduced-motion: reduce) {
+  .enter { animation: none; }
+  .pressable:active { transform: none; }
+  *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
+}
