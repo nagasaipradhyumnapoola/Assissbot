@@ -8,7 +8,9 @@ The primary product is the **Windows desktop app** (`desktop/`). An Android vers
 first and is kept; it shares the same engine design.
 
 ## Desktop — Verified
-- App builds (electron-vite), both TypeScript projects typecheck, **25/25 unit tests** pass.
+- App builds (electron-vite), both TypeScript projects typecheck, **28/28 unit tests** pass.
+- New home screen renders (status strip “Listening for Hey Assissbot”, push-to-talk keys, six suggestion
+  cards incl. camera and teach) — checked by screenshot of the running app.
 - Native helper builds; reads real windows via UI Automation (e.g. Brave page elements, the Assissbot window).
 - App launches; onboarding completed through its real buttons (driven via UI Automation); home renders as designed.
 - End-to-end: “Open Calculator…” → Calculator launched and its window verified in front; the next step was
@@ -30,10 +32,17 @@ first and is kept; it shares the same engine design.
 - Notification read-out (toast watcher), notifications tool.
 - Screen description via vision models.
 - Voice Undo flows, reminders firing, memory manager, start-with-Windows, installer install/uninstall.
+- **Task recovery across restarts** (persisted active task, startup offer, “continue” / “forget it”).
+- **Trusted-person handoff** (“I need help” → redacted email draft to the person set in Settings).
+- **Teach Once** (“watch me as …” / “done teaching” / “run …”; native recorder in the helper; Learned tab).
+- **Camera document reading** (“read this letter” → one webcam frame → vision reading with dates/actions).
+- `open_url` hardening: everyday sites open freely; any other host needs confirmation with the full URL.
 
 ## Android — status
 Rebranded, FreeLLMAPI + Sarvam providers, execution policy, Delta engine, voice engine, redesigned UI.
-40/40 unit tests passed before the package rename; post-rename rebuild not re-verified.
+**43/43 unit tests pass after the package rename** (JDK 17). Approvals are now bound to the app + element
+on the card and expire when anything else runs; action signatures are length-prefixed (unforgeable).
+Device testing not done.
 
 ## Security
 Every commit was reviewed by an automated security reviewer; all reported findings were fixed
@@ -41,6 +50,6 @@ Every commit was reviewed by an automated security reviewer; all reported findin
 approvals bound to window + element, crypto voice codes, notification privacy, private-app capture ban.
 
 ## Next
-1. Test pass (after build-out): the multi-step X task, hands-free loop, notifications, vision, installer.
-2. UI polish pass.
-3. Code signing for the installer (removes SmartScreen warning).
+1. Test pass: the multi-step X task, hands-free loop, notifications, vision, camera reading, teach + replay,
+   restart recovery, help draft, installer install/uninstall.
+2. Code signing for the installer (removes SmartScreen warning).

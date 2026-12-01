@@ -28,10 +28,24 @@ See `PROGRESS.md` → “Built, not yet verified end-to-end”. Treat those as u
 - Voice approval needs the card's 3-digit code; a wrong code cancels.
 
 ## Feature register gaps (desktop)
-Not built yet: Teach-Once workflow recording/replay, community skills, trusted-human handoff, camera
-(webcam) document reading, Personal Digital Twin beyond explicit memory, proactive suggestions,
+Not built yet: community skills, Personal Digital Twin beyond explicit memory, proactive suggestions,
 dynamic UI generation. See `docs/FEATURE_MATRIX.md`.
 
+## New features — known limits (built, not yet verified end-to-end)
+- **Teach Once** records UI Automation *invoke*, *selection* and *focus/value* events. Apps that do not raise
+  them (some Chromium pages, custom-drawn UIs) record few or no steps. Keystrokes are never recorded, so a
+  step done only by a shortcut key is missed. Replay is model-driven (adapts to UI changes) rather than a
+  byte-exact macro, so it inherits the model's speed and reliability. While recording, Assissbot refuses
+  other requests so its own clicks are not recorded.
+- **Task recovery** keeps the goal and the step labels for 24 h. Conversation history is not restored; the
+  resumed run re-reads the screen and relies on step labels marked “do not repeat” to avoid doing a
+  consequential step twice.
+- **Trusted-person handoff** prepares a mail draft in the default mail app (mailto:). Without a configured
+  mail app nothing opens. The user (or Assissbot, after confirmation) sends it.
+- **Camera reading** needs a webcam and Windows camera permission for desktop apps; quality depends on
+  lighting and the vision model. A spoken “read this …” counts as consent; the model may only use the
+  camera on its own after a confirmation (or the “Allow camera photos” setting).
+
 ## Android
-Post-rename rebuild and device testing not done; accessibility-service automation is subject to
+Post-rename unit tests pass (43/43, JDK 17); device testing not done; accessibility-service automation is subject to
 Google Play policy for non-accessibility use.

@@ -176,10 +176,24 @@ object ExecutionPolicy {
         }
     }
 
-    /** Stable signature identifying an action, used to match a granted approval. */
+    /**
+     * Stable, unambiguous signature identifying an action, used to match a granted approval.
+     * Every part is length-prefixed, so values containing separators ("a,b=c") can never make
+     * two different inputs serialize to the same string. Internal "__" keys are skipped.
+     */
     fun signature(toolName: String, input: Map<String, Any>): String {
-        val keys = input.keys.sorted()
-        val body = keys.joinToString(",") { k -> "$k=${input[k]}" }
-        return "$toolName($body)"
+        fun part(s: String) = "${s.length}:$s"
+        val body = input.keys.filterNot { it.startsWith("__") }.sorted()
+            .joinToString("") { k -> part(k) + part(input[k].toString()) }
+        return part(toolName) + body
+    }
+
+    /**
+     * An approval token: the action signature bound to the exact app and element the user
+     * saw on the confirmation card. A different window or element yields a different token.
+     */
+    fun approvalToken(signature: String, foregroundPackage: String?, elementKey: String?): String {
+        fun part(s: String) = "${s.length}:$s"
+        return part(signature) + part(foregroundPackage ?: "-") + part(elementKey ?: "-")
     }
 }

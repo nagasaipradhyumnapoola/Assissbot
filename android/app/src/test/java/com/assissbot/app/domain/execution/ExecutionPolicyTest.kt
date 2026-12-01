@@ -79,6 +79,31 @@ class ExecutionPolicyTest {
     }
 
     @Test
+    fun signatureCannotBeForgedWithSeparatorsInValues() {
+        // Under naive "k=v,k=v" joining these two inputs serialized identically.
+        val a = ExecutionPolicy.signature("sms", mapOf("message" to "hi,phone=B", "phone" to "A"))
+        val b = ExecutionPolicy.signature("sms", mapOf("message" to "hi", "phone" to "B,phone=A"))
+        assertNotEquals(a, b)
+    }
+
+    @Test
+    fun signatureIgnoresInternalKeys() {
+        val a = ExecutionPolicy.signature("control_screen", mapOf("action" to "click", "query" to "Send"))
+        val b = ExecutionPolicy.signature("control_screen", mapOf("action" to "click", "query" to "Send", "__bound" to "x"))
+        assertEquals(a, b)
+    }
+
+    @Test
+    fun approvalTokenIsBoundToAppAndElement() {
+        val sig = ExecutionPolicy.signature("control_screen", mapOf("action" to "click", "query" to "Send"))
+        val shown = ExecutionPolicy.approvalToken(sig, "com.whatsapp", "btn1@Bounds(0, 0, 10, 10)")
+        assertNotEquals(shown, ExecutionPolicy.approvalToken(sig, "com.other", "btn1@Bounds(0, 0, 10, 10)"))
+        assertNotEquals(shown, ExecutionPolicy.approvalToken(sig, "com.whatsapp", "btn2@Bounds(0, 0, 10, 10)"))
+        assertNotEquals(shown, ExecutionPolicy.approvalToken(sig, "com.whatsapp", null))
+        assertEquals(shown, ExecutionPolicy.approvalToken(sig, "com.whatsapp", "btn1@Bounds(0, 0, 10, 10)"))
+    }
+
+    @Test
     fun clickingASendOrPayControlViaScreenIsConsequential() {
         // Prevents bypassing the gate by pressing the Send/Pay button through control_screen.
         val send = ExecutionPolicy.authorize(

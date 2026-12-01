@@ -48,6 +48,46 @@ class ActivityLog extends EventEmitter {
 }
 export const activity = new ActivityLog()
 
+// ── Active task (task recovery after a crash, restart or reboot) ────────────
+export interface ActiveTask {
+  goal: string
+  startedAt: number
+  updatedAt: number
+  /** Short labels of the steps that already ran (redacted). */
+  steps: string[]
+  /** running = Assissbot was mid-task when it last quit; paused = stopped, failed or awaiting OK. */
+  state: 'running' | 'paused'
+}
+const TASK_TTL = 24 * 60 * 60 * 1000
+let activeTask: ActiveTask | null | undefined
+const saveTask = () => {
+  try { writeFileSync(file('active-task.json'), activeTask ? JSON.stringify(activeTask) : '') } catch { /* disk */ }
+}
+export const task = {
+  get(): ActiveTask | null {
+    if (activeTask === undefined) {
+      try { activeTask = JSON.parse(readFileSync(file('active-task.json'), 'utf8')) as ActiveTask } catch { activeTask = null }
+    }
+    if (activeTask && Date.now() - activeTask.updatedAt > TASK_TTL) { activeTask = null; saveTask() }
+    return activeTask
+  },
+  start(goal: string) {
+    activeTask = { goal: redact(goal).slice(0, 400), startedAt: Date.now(), updatedAt: Date.now(), steps: [], state: 'running' }
+    saveTask()
+  },
+  resume() { const t = task.get(); if (t) { t.state = 'running'; t.updatedAt = Date.now(); saveTask() } },
+  step(label: string) {
+    const t = task.get()
+    if (!t) return
+    t.steps.push(redact(label).slice(0, 120))
+    if (t.steps.length > 30) t.steps.shift()
+    t.updatedAt = Date.now()
+    saveTask()
+  },
+  pause() { const t = task.get(); if (t) { t.state = 'paused'; t.updatedAt = Date.now(); saveTask() } },
+  finish() { activeTask = null; saveTask() }
+}
+
 // ── Notifications (in memory only; cleared when Assissbot quits) ────────────
 export interface SeenNotification { app: string; text: string; at: number; private: boolean }
 const notes: SeenNotification[] = []

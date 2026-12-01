@@ -1,7 +1,7 @@
 // Tool contracts the AI may PROPOSE, and their executors. Every call reaches an executor only
 // after the deterministic policy has allowed it (see agent.ts).
 import { app, clipboard, desktopCapturer, shell } from 'electron'
-import { describeImage } from './llm'
+import { describeImage, DOCUMENT_SYSTEM } from './llm'
 import { isPrivate } from './sensitive'
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join, resolve, sep } from 'node:path'
@@ -10,7 +10,9 @@ import type { ToolSpec } from './llm'
 import { call } from './helper'
 import { perception } from './perception'
 import { narrate } from './delta'
-import { memory, notifications, reminders } from './store'
+import { memory, notifications, reminders, task } from './store'
+import { getSettings } from './settings'
+import { redact } from './sensitive'
 
 export interface ToolOutput { ok: boolean; output: string; /** Ran, but the intended outcome could not be confirmed. */ unconfirmed?: boolean }
 type Input = Record<string, unknown>
@@ -76,6 +78,18 @@ export const TOOL_SPECS: ToolSpec[] = [
   {
     type: 'function',
     function: {
+      name: 'ask_for_help',
+      description: 'Prepare an email draft to the user\'s trusted person (set in Settings) asking for help with the current task. Includes the goal, the steps taken and the problem — never passwords, codes or private-app content. It is NOT sent; the user sends it. Use when you are stuck and the user agrees, or when the user asks for help from their trusted person.',
+      parameters: {
+        type: 'object',
+        properties: { problem: { type: 'string', description: 'One or two sentences: what is blocking the task.' } },
+        required: ['problem']
+      }
+    }
+  },
+  {
+    type: 'function',
+    function: {
       name: 'files',
       description: 'Work with text files in the user\'s Documents\\Assissbot folder: list, read, write, delete.',
       parameters: {
@@ -111,6 +125,14 @@ export const TOOL_SPECS: ToolSpec[] = [
       name: 'look_at_screen',
       description: 'Send a picture of the current window to a vision model and get a description. Use ONLY when reading the window gives too little (images, canvas apps, inaccessible apps). Never for banking or password apps.',
       parameters: { type: 'object', properties: { question: { type: 'string', description: 'What to look for' } } }
+    }
+  },
+  {
+    type: 'function',
+    function: {
+      name: 'read_document',
+      description: 'Take a photo with the computer camera of a paper the user holds up (letter, bill, medicine label, form) and read it aloud: type of document, main text, dates, deadlines, amounts and actions. Afterwards you may offer reminders for the deadlines.',
+      parameters: { type: 'object', properties: { question: { type: 'string', description: 'Anything specific to look for' } } }
     }
   },
   {
@@ -195,6 +217,33 @@ export async function undoLast(): Promise<ToolOutput> {
   return { ok: true, output: `Undid: ${e.label}. ${out}${e.approximate ? ' (Checked by pressing Ctrl+Z — read the window to confirm.)' : ''}` }
 }
 
+/**
+ * The redacted summary a trusted person receives: the goal, the steps taken, the problem and which
+ * app was in front (just its name — never window content, and nothing at all for private apps).
+ */
+export async function helpRequestBody(problem: string): Promise<string> {
+  const t = task.get()
+  let where = ''
+  try {
+    const w = await perception.windowInfo()
+    where = isPrivate(w.process, w.title) ? 'a private app (banking or passwords — details withheld)' : (w.process || '')
+  } catch { /* helper unavailable */ }
+  const steps = t?.steps.length ? t.steps.map((x, i) => `  ${i + 1}. ${x}`).join('\n') : '  (none yet)'
+  return redact([
+    'Hi,',
+    '',
+    'I was using Assissbot (my voice assistant) and got stuck. Could you help?',
+    '',
+    `What I was trying to do: ${t?.goal ?? 'not recorded'}`,
+    `What is blocking it: ${problem.trim().slice(0, 500) || 'not sure'}`,
+    where ? `App in front: ${where}` : '',
+    'Steps already done:',
+    steps,
+    '',
+    'This summary was prepared automatically. It never includes passwords, PINs or one-time codes.'
+  ].filter((l) => l !== null).join('\n'), { force: true })
+}
+
 export async function execute(tool: string, input: Input): Promise<ToolOutput> {
   switch (tool) {
     case 'screen': return screen(input)
@@ -206,10 +255,22 @@ export async function execute(tool: string, input: Input): Promise<ToolOutput> {
     }
     case 'open_url': {
       let url = s(input.url).trim()
-      if (!url && s(input.search)) url = `https://www.google.com/search?q=${encodeURIComponent(s(input.search))}`
+      if (!url && s(input.search).trim()) url = `https://www.google.com/search?q=${encodeURIComponent(s(input.search))}`
       if (!/^https:\/\//i.test(url)) return { ok: false, output: 'Only https web addresses can be opened.' }
       await shell.openExternal(url)
       return { ok: true, output: `Opened ${url} in the browser.` }
+    }
+    case 'ask_for_help': {
+      const st = getSettings()
+      const to = st.trustedEmail.trim()
+      if (!/^[^\s@<>"]+@[^\s@<>"]+\.[^\s@<>"]+$/.test(to)) {
+        return { ok: false, output: 'No trusted person is set up yet. Add their name and email in Settings → Trusted person.' }
+      }
+      const body = await helpRequestBody(s(input.problem))
+      const who = st.userName.trim() || 'I'
+      const q = new URLSearchParams({ subject: `${who === 'I' ? 'Could you help me' : who + ' could use a hand'} with something on the computer`, body })
+      await shell.openExternal(`mailto:${encodeURIComponent(to)}?${q.toString().replace(/\+/g, '%20')}`)
+      return { ok: true, output: `Help request to ${st.trustedName.trim() || to} prepared as an email draft. It is NOT sent yet.` }
     }
     case 'compose_email': {
       const q = new URLSearchParams()
@@ -228,6 +289,7 @@ export async function execute(tool: string, input: Input): Promise<ToolOutput> {
     }
     case 'undo': return undoLast()
     case 'look_at_screen': return lookAtScreen(s(input.question))
+    case 'read_document': return readDocument(s(input.question))
     case 'notifications': {
       const list = notifications.recent()
       if (!list.length) return { ok: true, output: 'No notifications have arrived since Assissbot started.' }
@@ -347,6 +409,20 @@ async function screen(input: Input): Promise<ToolOutput> {
 interface Win { hwnd: number; title: string; process: string }
 
 /** Capture ONLY the target window (never banking/password apps) and describe it. */
+/** Supplied by the main process: speaks guidance, then grabs one camera frame in the app window. */
+type CameraCapturer = () => Promise<Buffer>
+let capturer: CameraCapturer | null = null
+export function setCameraCapturer(fn: CameraCapturer) { capturer = fn }
+
+async function readDocument(question: string): Promise<ToolOutput> {
+  if (!capturer) return { ok: false, output: 'The camera is not available.' }
+  let jpeg: Buffer
+  try { jpeg = await capturer() } catch (e) { return { ok: false, output: `Could not use the camera: ${(e as Error).message}` } }
+  const r = await describeImage(jpeg, question || 'Read this document for me.', undefined, DOCUMENT_SYSTEM)
+  // Nothing from the photo is kept on disk; only the reading (redacted) goes to the log.
+  return { ok: true, output: `What the camera shows (${r.route}):\n${redact(r.text, { force: true })}` }
+}
+
 async function lookAtScreen(question: string): Promise<ToolOutput> {
   const w = await perception.windowInfo()
   if (!w.hwnd) return { ok: false, output: 'No window is open to look at.' }

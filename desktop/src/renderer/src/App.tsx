@@ -11,6 +11,7 @@ import { useAgent } from '@/hooks/useAgent'
 import { useVoice } from '@/hooks/useVoice'
 import { cn } from '@/lib/utils'
 import { earcon } from '@/lib/earcon'
+import { serveCameraRequests } from '@/lib/camera'
 
 type Tab = 'home' | 'activity' | 'settings'
 
@@ -83,6 +84,9 @@ export default function App() {
     }
   }, [settings])
 
+  // Document reading: the main process asks this window for one camera frame (shutter = short tone).
+  useEffect(() => serveCameraRequests(() => earcon.heard()), [])
+
   // Accessibility narration → speak, never over the user.
   useEffect(() => window.assissbot.onNarration((n) => {
     if (voice.state === 'listening' || voice.state === 'transcribing') return
@@ -129,7 +133,8 @@ export default function App() {
       <main className="min-h-0 flex-1">
         {tab === 'home' && (
           <Home
-            userName={settings.userName} messages={agent.messages} phase={agent.phase} step={agent.step}
+            userName={settings.userName} handsFree={settings.handsFree} hotkey={settings.hotkey}
+            messages={agent.messages} phase={agent.phase} step={agent.step}
             pending={agent.pending} error={agent.error} voiceState={voice.state} voiceError={voice.error}
             amplitude={voice.amplitude} onSend={agent.send} onOrb={onOrb} onStop={stopAll}
             onApprove={agent.approve} onDeny={agent.deny}

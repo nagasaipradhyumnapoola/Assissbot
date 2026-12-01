@@ -177,6 +177,26 @@ export function Settings({ settings, onChange }: { settings: SettingsView; onCha
       </section>
 
       <section className="mb-6">
+        <SectionLabel>Trusted person</SectionLabel>
+        <Card className="space-y-3">
+          <p className="text-[13px] leading-5 text-muted">
+            Say “I need help” and Assissbot prepares an email to this person with what you were doing and where it got stuck.
+            You send it — and it never includes passwords, codes or banking details.
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <Field label="Name">
+              <Input defaultValue={s.trustedName} placeholder="e.g. Priya" aria-label="Trusted person's name"
+                onBlur={(e) => update({ trustedName: e.target.value.trim().slice(0, 60) })} />
+            </Field>
+            <Field label="Email">
+              <Input type="email" defaultValue={s.trustedEmail} placeholder="name@example.com" aria-label="Trusted person's email"
+                onBlur={(e) => update({ trustedEmail: e.target.value.trim().slice(0, 120) })} />
+            </Field>
+          </div>
+        </Card>
+      </section>
+
+      <section className="mb-6">
         <SectionLabel>Privacy</SectionLabel>
         <Card>
           <div className="mb-2 flex items-center gap-2 text-[13.5px] font-medium"><Lock className="size-4 text-muted" />What Assissbot never does</div>
@@ -191,6 +211,8 @@ export function Settings({ settings, onChange }: { settings: SettingsView; onCha
             <Toggle title="Let the AI read notifications" sub="Needed for “summarize my notifications”. Off: it asks each time. Banking and payment notifications are never shared." checked={s.allowNotificationContent} onChange={(v) => update({ allowNotificationContent: v })} />
             <div className="h-3" />
             <Toggle title="Allow screen pictures" sub="When reading a window isn't enough, send a picture of it to the AI to describe — without asking each time. Banking and password apps are never photographed." checked={s.allowScreenImages} onChange={(v) => update({ allowScreenImages: v })} />
+            <div className="h-3" />
+            <Toggle title="Allow camera photos" sub="Saying “read this letter” always works. This lets Assissbot also use the camera on its own when a task needs a paper read — without asking each time. Photos are never saved." checked={s.allowCameraImages} onChange={(v) => update({ allowCameraImages: v })} />
           </div>
         </Card>
       </section>

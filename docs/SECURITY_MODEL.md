@@ -8,6 +8,11 @@
 | Policy/executor disagreement on target | Shared resolver; executor re-verifies runtime id + label + bounds |
 | Window switches between check and act | TOCTOU re-check of active window; focused-control check before keys |
 | Arbitrary program execution | `open_app` accepts plain names only; helper launches only Start-menu apps or a fixed alias table; `open_url` https only |
+| Data exfiltration through links | `open_url` opens only plain searches and an allowlist of everyday sites (exact host or subdomain; no credentials or ports) freely; any other host needs confirmation and the card shows the host and the full URL |
+| Help request sent to the wrong person / leaking details | The recipient comes only from Settings (the AI supplies only the problem text); the summary is redacted, names only the front app (nothing for private apps), and is a draft the user sends |
+| Teach Once recording private data | Recording only on an explicit spoken request, announced; never keystrokes or password fields; private apps and Assissbot itself skipped; values redacted; replay is policy-gated step by step |
+| Camera over-capture | One frame per request, camera on ~2 s, nothing saved; the model may use it on its own only after confirmation (or the setting) |
+| Resumed task repeating a consequential step | Completed consequential steps are recorded as “do not repeat”; resume re-reads the screen first and every step is re-authorized (approvals never survive a restart) |
 | Hidden "send" via keyboard | Key allowlist with normalized modifiers; `win+` combos, Enter/Space outside editors or verified browser chrome are consequential; newline in typed text is consequential |
 | Spoofed "safe" UI (web page imitating the address bar) | Address-bar exception needs browser process + native class + element proven outside web content (fail closed) |
 | Background audio approving actions | Voice approval needs "confirm <3-digit crypto code>", strict parse, wrong code cancels |

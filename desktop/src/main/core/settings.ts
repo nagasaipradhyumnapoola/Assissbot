@@ -25,9 +25,12 @@ const DEFAULTS: Settings = {
   handsFree: true,
   readNotifications: true,
   allowScreenImages: false,
+  allowCameraImages: false,
   allowNotificationContent: false,
   startAtLogin: true,
   userName: '',
+  trustedName: '',
+  trustedEmail: '',
   onboarded: false
 }
 

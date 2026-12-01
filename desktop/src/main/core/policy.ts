@@ -15,6 +15,7 @@ export interface ActionContext {
   focusedClass?: string | null
   /** User allowed sending window pictures for description without asking each time. */
   allowScreenImages?: boolean
+  allowCameraImages?: boolean
   allowNotificationContent?: boolean
   focusedAutomationId?: string | null
   /** Focused element is inside web page content (verified by the helper). Unknown ⇒ treated as true. */
@@ -61,6 +62,24 @@ const isEditor = (process?: string | null) => EDITORS.has((process ?? '').toLowe
 
 const str = (v: unknown) => (typeof v === 'string' ? v : '')
 
+/** Everyday sites that open without asking. Matched on the exact host or a subdomain of it. */
+export const TRUSTED_SITES = [
+  'google.com', 'google.co.in', 'youtube.com', 'bing.com', 'duckduckgo.com', 'wikipedia.org',
+  'x.com', 'twitter.com', 'instagram.com', 'facebook.com', 'linkedin.com', 'reddit.com', 'whatsapp.com',
+  'github.com', 'microsoft.com', 'live.com', 'office.com', 'outlook.com',
+  'amazon.in', 'amazon.com', 'flipkart.com', 'swiggy.com', 'zomato.com', 'irctc.co.in',
+  'netflix.com', 'spotify.com', 'hotstar.com', 'jiocinema.com', 'ndtv.com', 'thehindu.com', 'bbc.com'
+]
+
+/** https, default port, no embedded credentials, and the host is (a subdomain of) a trusted site. */
+export function isTrustedUrl(raw: string): boolean {
+  let u: URL
+  try { u = new URL(raw.trim()) } catch { return false }
+  if (u.protocol !== 'https:' || u.username || u.password || u.port) return false
+  const host = u.hostname.toLowerCase().replace(/\.$/, '')
+  return TRUSTED_SITES.some((d) => host === d || host.endsWith('.' + d))
+}
+
 export function classify(tool: string, input: Input, ctx: ActionContext = {}): ActionRisk {
   const action = str(input.action).toLowerCase().trim()
   switch (tool) {
@@ -71,6 +90,13 @@ export function classify(tool: string, input: Input, ctx: ActionContext = {}): A
       return /^[\p{L}\p{N} .&'+()-]{1,60}$/u.test(str(input.name)) && !/\.(exe|bat|cmd|ps1|vbs|lnk|msi|scr)$/i.test(str(input.name))
         ? 'reversible' : 'consequential'
     case 'open_url':
+      // A link is a request to a server: an arbitrary host could receive data in its URL
+      // (e.g. text the model read on screen). Plain searches and well-known sites open freely.
+      return !str(input.url).trim() && str(input.search).trim() ? 'reversible'
+        : isTrustedUrl(str(input.url)) ? 'reversible' : 'consequential'
+    case 'ask_for_help':
+      // Opens a draft to the contact the USER set in Settings; the AI cannot choose the recipient.
+      return 'reversible'
     case 'set_reminder':
     case 'copy_to_clipboard':
       return 'reversible'
@@ -81,6 +107,9 @@ export function classify(tool: string, input: Input, ctx: ActionContext = {}): A
       // Notification text is personal and app-controlled: sending it to the AI needs consent
       // each time unless the user allowed it.
       return ctx.allowNotificationContent ? 'safe' : 'consequential'
+    case 'read_document':
+      // A camera photo can show more than the page (people, other papers). Ask unless allowed.
+      return ctx.allowCameraImages ? 'reversible' : 'consequential'
     case 'look_at_screen':
       // Sends a picture of the screen to a cloud model: ask each time unless the user allowed it.
       return ctx.allowScreenImages ? 'reversible' : 'consequential'
@@ -168,8 +197,10 @@ function reasonFor(tool: string, input: Input, ctx: ActionContext): string {
   if (tool === 'screen' && isSensitive(ctx.process, ctx.title))
     return `This is inside ${ctx.process} — terminals, system settings, banking and password apps always need your OK.`
   if (tool === 'files') return 'Changing, sharing or deleting files needs your OK.'
+  if (tool === 'open_url') return 'This opens a site that is not on the everyday list. Check the full address before you agree.'
   if (tool === 'memory') return 'Saved memories are used in every future conversation, so you confirm exactly what is kept.'
   if (tool === 'look_at_screen') return 'This sends a picture of the window to the AI service to describe it.'
+  if (tool === 'read_document') return 'This takes a photo with your camera and sends it to the AI service to read.'
   if (tool === 'notifications') return 'This sends the text of your recent notifications to the AI service.'
   if (tool === 'screen' && str(input.action) === 'key') return 'This key press can send, delete or close something.'
   if (tool === 'screen') return 'This activates a control that can send, pay, delete or confirm something.'

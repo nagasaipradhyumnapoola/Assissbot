@@ -16,11 +16,59 @@ const KIND_LABEL: Record<HistoryEntry['kind'], string> = {
 
 /** Explainable action history: every request, action, check, block and approval — on this PC only. */
 export function Activity() {
-  const [tab, setTab] = useState<'activity' | 'memory'>('activity')
+  const [tab, setTab] = useState<'activity' | 'learned' | 'memory'>('activity')
   return (
     <div className="h-full overflow-y-auto px-4 pb-24 pt-2">
-      <Segmented className="mb-5" value={tab} onChange={setTab} options={[['activity', 'Activity'], ['memory', 'Memory']]} />
-      {tab === 'activity' ? <ActivityList /> : <MemoryList />}
+      <Segmented className="mb-5" value={tab} onChange={setTab} options={[['activity', 'Activity'], ['learned', 'Learned'], ['memory', 'Memory']]} />
+      {tab === 'activity' ? <ActivityList /> : tab === 'learned' ? <WorkflowList /> : <MemoryList />}
+    </div>
+  )
+}
+
+type WorkflowView = { id: string; name: string; createdAt: number; steps: string[]; asks: number[] }
+
+/** Workflows taught once by demonstration — review each step, run, or delete. */
+function WorkflowList() {
+  const [items, setItems] = useState<WorkflowView[]>([])
+  const [open, setOpen] = useState<string | null>(null)
+  const load = () => void window.assissbot.workflows().then(setItems)
+  useEffect(load, [])
+  return (
+    <div>
+      <div className="mb-4">
+        <h1 className="text-[22px] font-semibold tracking-[-0.03em]">Learned</h1>
+        <p className="text-[12.5px] text-faint">Say “watch me”, do it once, then “done teaching”. Replays follow the same safety rules.</p>
+      </div>
+      {items.length === 0 && <p className="mt-16 text-center text-[13px] text-faint">Nothing learned yet. Try “watch me as morning news”.</p>}
+      {items.length > 0 && (
+        <div className="overflow-hidden rounded-[18px] border border-border bg-card">
+          {items.map((w, i) => (
+            <div key={w.id} className={cn('px-4 py-3', i > 0 && 'border-t border-border')}>
+              <div className="flex items-center gap-3">
+                <button type="button" aria-expanded={open === w.id} onClick={() => setOpen(open === w.id ? null : w.id)}
+                  className="min-w-0 flex-1 cursor-default text-left">
+                  <div className="text-[13.5px] font-medium">{w.name}</div>
+                  <div className="text-[12px] text-faint">
+                    {w.steps.length} steps{w.asks.length ? ` · asks before step ${w.asks.join(', ')}` : ''}
+                  </div>
+                </button>
+                <Button variant="ghost" size="sm" onClick={() => void window.assissbot.send(`run ${w.name}`)}>Run</Button>
+                <button type="button" aria-label={`Delete ${w.name}`} onClick={async () => { await window.assissbot.deleteWorkflow(w.id); load() }}
+                  className="pressable grid size-8 shrink-0 cursor-default place-items-center rounded-[8px] text-faint hover:bg-raised hover:text-failed">
+                  <Trash2 className="size-4" />
+                </button>
+              </div>
+              {open === w.id && (
+                <ol className="mt-2 space-y-1 pl-5 text-[12.5px] text-muted [list-style:decimal]">
+                  {w.steps.map((s, n) => (
+                    <li key={n} className={w.asks.includes(n + 1) ? 'text-awaiting' : undefined}>{s}</li>
+                  ))}
+                </ol>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

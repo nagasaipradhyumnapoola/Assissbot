@@ -27,6 +27,15 @@ const api = {
   memories: (): Promise<{ key: string; value: string; at: number }[]> => ipcRenderer.invoke('memory:list'),
   forgetMemory: (key: string) => ipcRenderer.invoke('memory:forget', key),
   exportMemory: (): Promise<string> => ipcRenderer.invoke('memory:export'),
+  workflows: (): Promise<{ id: string; name: string; createdAt: number; steps: string[]; asks: number[] }[]> => ipcRenderer.invoke('workflows:list'),
+  deleteWorkflow: (id: string) => ipcRenderer.invoke('workflows:delete', id),
+  unfinishedTask: (): Promise<{ goal: string; steps: number; state: 'running' | 'paused'; updatedAt: number } | null> => ipcRenderer.invoke('task:get'),
+  onCameraCapture: (cb: (id: string) => void) => {
+    const h = (_e: unknown, id: string) => cb(id)
+    ipcRenderer.on('camera:capture', h)
+    return () => { ipcRenderer.removeListener('camera:capture', h) }
+  },
+  sendCameraFrame: (id: string, dataUrl: string | null, error?: string) => ipcRenderer.invoke('camera:frame', id, dataUrl, error),
   clearActivity: () => ipcRenderer.invoke('activity:clear'),
   onActivity: (cb: (e: HistoryEntry) => void) => on('activity:entry', cb),
 

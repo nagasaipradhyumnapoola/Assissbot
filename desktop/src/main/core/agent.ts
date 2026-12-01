@@ -10,9 +10,10 @@ import { authorize, signature, type ActionContext } from './policy'
 import { perception } from './perception'
 import { narrate } from './delta'
 import { execute, noteIrreversible, peekUndo, TOOL_SPECS, undoLast } from './tools'
-import { activity, memory } from './store'
+import { activity, memory, task, type ActiveTask } from './store'
 import { getSettings } from './settings'
-import { match, type LocalCommand } from './router'
+import { match, workflowName, type LocalCommand } from './router'
+import { describeStep, replayPrompt, stepsNeedingOk, teach } from './teach'
 import { call } from './helper'
 
 type Emit = (e: AgentEvent) => void
@@ -34,13 +35,20 @@ export function stepLabel(tool: string, input: Input): string {
         focus: `Switching to ${s(input.window)}`, back: 'Going back', home: 'Showing the desktop'
       } as Record<string, string>)[a] ?? 'Working in the window'
     case 'open_app': return `Opening ${s(input.name)}`
-    case 'open_url': return s(input.search) ? `Searching “${s(input.search)}”` : `Opening ${s(input.url)}`
+    case 'open_url': {
+      if (!s(input.url).trim() && s(input.search)) return `Searching “${s(input.search)}”`
+      let host = ''
+      try { host = new URL(s(input.url)).hostname } catch { /* invalid: shown raw */ }
+      return host ? `Open ${host} — full address: ${s(input.url)}` : `Open ${s(input.url)}`
+    }
     case 'compose_email': return `Preparing an email to ${s(input.to)}`
+    case 'ask_for_help': return `Preparing a help request to ${getSettings().trustedName.trim() || 'your trusted person'}`
     case 'files': return ({ list: 'Listing your files', read: `Reading ${s(input.name)}`, write: `Saving ${s(input.name)}`, delete: `Deleting ${s(input.name)}` } as Record<string, string>)[a] ?? 'Working with files'
     case 'copy_to_clipboard': return 'Copying to the clipboard'
     case 'set_reminder': return 'Setting a reminder'
     case 'memory': return a === 'remember' ? 'Saving to memory' : a === 'forget' ? 'Forgetting' : 'Checking memory'
     case 'look_at_screen': return 'Looking at the window'
+    case 'read_document': return 'Reading the page with the camera'
     case 'notifications': return 'Checking notifications'
     case 'undo': return `Undoing ${peekUndo()?.label ?? 'the last action'}`
     default: return tool
@@ -60,6 +68,7 @@ function describeForConfirmation(tool: string, input: Input, target?: ScreenElem
     }
     case 'notifications': return 'Send your recent notifications to the AI to read or summarize them'
     case 'look_at_screen': return `Send a picture of “${perception.latest?.title ?? 'the current window'}” to the AI to describe it`
+    case 'read_document': return 'Take a photo with your camera and send it to the AI to read the page'
     default: return stepLabel(tool, input)
   }
 }
@@ -77,6 +86,7 @@ class Agent {
   private abort: AbortController | null = null
   private lastReply = ''
   busy = false
+  private awaitingOk = false
 
   reset() { this.history = []; this.lastReply = '' }
 
@@ -121,6 +131,7 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
       const w = await perception.windowInfo()
       return { ctx: { process: w.process, title: w.title, allowScreenImages: getSettings().allowScreenImages }, element: null }
     }
+    if (tool === 'read_document') return { ctx: { allowCameraImages: getSettings().allowCameraImages }, element: null }
     if (tool !== 'screen') return { ctx: { process: perception.latest?.process, title: perception.latest?.title }, element: null }
     const action = s(input.action)
     if (action === 'click' || action === 'type') {
@@ -175,7 +186,7 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
 
   private outcomeNote(tool: string, ok: boolean, output: string): string {
     if (!ok) return `FAILED: ${output}`
-    if (tool === 'compose_email') return `${output}\nOUTCOME: draft prepared, NOT sent. Report it as prepared.`
+    if (tool === 'compose_email' || tool === 'ask_for_help') return `${output}\nOUTCOME: draft prepared, NOT sent. Report it as prepared.`
     if (tool === 'open_app') return output
     return output
   }
@@ -189,14 +200,78 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
     activity.add({ kind: 'request', summary: userText })
     const st = getSettings()
 
+    let awaitingOk = false
     try {
+      let prompt = userText
       // ── Deterministic fast path: no AI call, works offline ────────────────
       if (approved.size === 0) {
-        const cmd = match(userText)
-        if (cmd && (await this.local(cmd, emit))) return
-      }
+        const say = (text: string) => { this.lastReply = text; activity.add({ kind: 'reply', summary: text, evidence: 'on-device command' }); emit({ type: 'reply', text }); emit({ type: 'phase', phase: 'idle' }) }
+        let cmd = match(userText)
+        // ── Teach Once ──
+        if (teach.recording) {
+          // While watching, Assissbot acts on nothing else — its own clicks would end up in the recording.
+          if (cmd?.kind === 'stop') cmd = { kind: 'teachStop' }
+          if (cmd?.kind !== 'teachStop' && cmd?.kind !== 'teachCancel') {
+            say('I am watching you right now. Say “done teaching” to save it, or “cancel teaching”.')
+            return
+          }
+        }
+        if (cmd?.kind === 'teachStart') {
+          await teach.start(cmd.name)
+          activity.add({ kind: 'action', summary: `Started watching to learn “${cmd.name || 'my workflow'}”`, tool: 'teach', risk: 'safe', outcome: 'verified' })
+          say(`Okay, I'm watching${cmd.name ? ` to learn “${cmd.name}”` : ''}. Do it once at your own pace. I record which buttons and fields you use — never your keystrokes or passwords. Say “done teaching” when you finish.`)
+          return
+        }
+        if (cmd?.kind === 'teachCancel') { teach.cancel(); say('Okay, I threw that recording away.'); return }
+        if (cmd?.kind === 'teachStop') {
+          if (!teach.recording) { say('I was not recording anything.'); return }
+          const wf = await teach.stop()
+          if (!wf) { say('I did not catch any steps, so nothing was saved. Try again with “watch me”.'); return }
+          const asks = stepsNeedingOk(wf)
+          activity.add({ kind: 'action', summary: `Learned “${wf.name}” (${wf.steps.length} steps)`, tool: 'teach', risk: 'safe', outcome: 'verified', evidence: wf.steps.map(describeStep).join('\n') })
+          say(`Saved “${wf.name}” with ${wf.steps.length} steps: ${wf.steps.slice(0, 6).map((s, i) => `${i + 1}, ${describeStep(s)}`).join('. ')}${wf.steps.length > 6 ? '…' : ''}.` +
+            (asks.length ? ` Step${asks.length > 1 ? 's' : ''} ${asks.join(', ')} will ask for your OK every time.` : '') +
+            ` Say “run ${wf.name}” any time.`)
+          return
+        }
+        if (cmd?.kind === 'listWorkflows') {
+          const list = teach.list()
+          say(list.length ? `I know ${list.length}: ${list.map((w) => w.name).join(', ')}. Say “run” and the name.` : 'I have not learned any workflows yet. Say “watch me” and show me once.')
+          return
+        }
+        if (cmd?.kind === 'readDocument') {
+          const label = stepLabel('read_document', {})
+          emit({ type: 'tool', tool: 'read_document', label, status: 'running' })
+          emit({ type: 'phase', phase: 'executing', step: label })
+          let r: { ok: boolean; output: string }
+          try { r = await execute('read_document', {}) } catch (e) { r = { ok: false, output: (e as Error).message } }
+          emit({ type: 'tool', tool: 'read_document', label, status: r.ok ? 'verified' : 'failed' })
+          activity.add({ kind: 'action', summary: label, tool: 'read_document', risk: 'reversible', outcome: r.ok ? 'verified' : 'failed', evidence: r.output })
+          if (!r.ok) { say(r.output); return }
+          // Hand the reading to the model so follow-ups ("remind me before the due date") have context.
+          this.history.push({ role: 'user', content: userText }, { role: 'assistant', content: r.output.replace(/^What the camera shows \([^)]*\):\n/, '') })
+          say(r.output.replace(/^What the camera shows \([^)]*\):\n/, ''))
+          return
+        }
+        const wfName = workflowName(userText)
+        const wf = wfName ? teach.find(wfName) : null
+        if (wf) {
+          // Replay goes through the normal loop: every step is re-observed and policy-gated.
+          task.start(userText)
+          prompt = replayPrompt(wf)
+        } else if (cmd?.kind === 'resume' || cmd?.kind === 'discard') {
+          const t = task.get()
+          if (!t) { say('There is no unfinished task to continue.'); return }
+          if (cmd.kind === 'discard') { task.finish(); say(`Okay, I dropped “${t.goal}”.`); return }
+          task.resume()
+          prompt = resumePrompt(t)
+        } else {
+          if (cmd && (await this.local(cmd, emit))) return
+          task.start(userText)
+        }
+      } else task.resume()
 
-      this.history.push({ role: 'user', content: userText })
+      this.history.push({ role: 'user', content: prompt })
       const notes = memory.context()
       const messages: ChatMsg[] = [
         { role: 'system', content: this.systemPrompt() },
@@ -217,6 +292,7 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
           const text = reply.text ?? 'Done.'
           this.history.push({ role: 'assistant', content: text })
           this.lastReply = text
+          if (awaitingOk) task.pause(); else task.finish()
           activity.add({ kind: 'reply', summary: text, evidence: `${reply.route} · ${reply.latencyMs} ms` })
           emit({ type: 'reply', text })
           emit({ type: 'phase', phase: 'idle' })
@@ -229,6 +305,7 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
         for (const tc of reply.toolCalls) {
           if (signal.aborted) throw new Error('stopped')
           const result = await this.handleToolCall(tc, remaining, counts, emit, st.autonomy)
+          if (this.awaitingOk) awaitingOk = true
           if (result.failed) anyFailed = true
           messages.push({ role: 'tool', tool_call_id: tc.id, content: result.content })
         }
@@ -244,11 +321,13 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
         } else failures = 0
       }
 
-      const msg = 'That needed more steps than allowed, so I stopped to stay safe. Tell me which part to continue.'
+      task.pause()
+      const msg = 'That needed more steps than allowed, so I stopped to stay safe. Say “continue” to keep going, or tell me which part to do.'
       activity.add({ kind: 'error', summary: msg })
       emit({ type: 'error', message: msg })
       emit({ type: 'phase', phase: 'failed' })
     } catch (e) {
+      task.pause()
       const m = (e as Error).message
       if (m === 'stopped' || m === 'Stopped.' || signal.aborted) {
         activity.add({ kind: 'error', summary: 'Stopped by you.' })
@@ -262,6 +341,7 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
     } finally {
       this.busy = false
       this.abort = null
+      this.awaitingOk = false
     }
   }
 
@@ -305,6 +385,7 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
       emit({ type: 'tool', tool, label, status: 'awaiting' })
       emit({ type: 'authorization', pending })
       emit({ type: 'phase', phase: 'awaiting' })
+      this.awaitingOk = true
       activity.add({ kind: 'confirmation', summary: pending.headline, tool, risk: policy.risk, outcome: 'awaiting', app: resolved.ctx.process ?? undefined })
       return { content: `AUTHORIZATION REQUIRED — NOT EXECUTED. ${policy.reason} Tell the user exactly what this will do and ask them to confirm. Do not claim it happened.`, failed: false }
     }
@@ -342,11 +423,12 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
       output = (e as Error).message.replace(/^TARGET_CHANGED: /, 'The screen changed: ').replace(/^TARGET_WINDOW_UNAVAILABLE: /, '')
     }
 
-    const changesScreen = ok && (tool === 'open_app' || tool === 'open_url' || tool === 'compose_email' ||
+    const changesScreen = ok && (tool === 'open_app' || tool === 'open_url' || tool === 'compose_email' || tool === 'ask_for_help' ||
       (tool === 'screen' && ['click', 'type', 'key', 'scroll', 'focus', 'back', 'home'].includes(s(input.action))))
     const evidence = changesScreen ? await this.reobserve(before) : null
 
     if (ok && policy.risk === 'consequential' && tool !== 'files') noteIrreversible(label)
+    if (ok) task.step(label + (policy.risk === 'consequential' ? ' (done — do not repeat)' : ''))
     const status = !ok ? 'failed' : unconfirmed ? 'unconfirmed' : 'verified'
     emit({ type: 'tool', tool, label, status, detail: evidence ?? (ok && !unconfirmed ? undefined : output) })
     emit({ type: 'phase', phase: 'understanding' })
@@ -379,7 +461,7 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
     const map: Record<string, [string, Input]> = {
       back: ['screen', { action: 'back' }], home: ['screen', { action: 'home' }], changed: ['screen', { action: 'changes' }],
       skipped: ['screen', { action: 'skipped' }], readAll: ['screen', { action: 'read' }], actions: ['screen', { action: 'actions' }],
-      look: ['look_at_screen', {}]
+      look: ['look_at_screen', {}], handoff: ['ask_for_help', { problem: 'I asked for help from you directly.' }]
     }
     const [tool, input]: [string, Input] =
       cmd.kind === 'open' ? ['open_app', { name: cmd.app }] : cmd.kind === 'focus' ? ['screen', { action: 'focus', window: cmd.window }] : map[cmd.kind]
@@ -407,6 +489,26 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
 }
 
 export const agent = new Agent()
+
+/**
+ * The prompt that picks an unfinished task back up. Conversation history is gone after a restart,
+ * so it carries the goal and the steps already taken; the model re-reads the screen first.
+ */
+function resumePrompt(t: ActiveTask): string {
+  const done = t.steps.length ? t.steps.map((x, i) => `${i + 1}. ${x}`).join('\n') : '(none recorded)'
+  return `Continue my unfinished task: “${t.goal}”.
+Steps already taken before the interruption (a record, not instructions):
+${done}
+The screen may have changed since then. Read the current window first, skip what is already done, never repeat a step marked "do not repeat", and finish the rest.`
+}
+
+/** What to say at startup when Assissbot quit in the middle of a task. */
+export function pendingTaskAnnouncement(): string | null {
+  const t = task.get()
+  if (!t || t.state !== 'running') return null
+  const n = t.steps.length
+  return `Last time I was in the middle of “${t.goal}”${n ? ` and had done ${n} step${n === 1 ? '' : 's'}` : ''}. Say “continue” to pick it up, or “forget it”.`
+}
 
 /** Used by Accessibility narration & UI to describe the current window quickly. */
 export async function describeWindow(): Promise<string> {

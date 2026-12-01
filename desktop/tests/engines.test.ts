@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { ScreenElement, ScreenObservation } from '@shared/types'
 import { diff, narrate, parseMoney } from '../src/main/core/delta'
 import { authorize, classify, signature } from '../src/main/core/policy'
-import { match } from '../src/main/core/router'
+import { match, workflowName } from '../src/main/core/router'
+import { describeStep, replayPrompt, stepsNeedingOk } from '../src/main/core/teach'
 import { isPrivate, isSensitive, redact } from '../src/main/core/sensitive'
 
 const el = (key: string, label: string, extra: Partial<ScreenElement> = {}): ScreenElement => ({
@@ -129,6 +130,18 @@ describe('Authorization policy', () => {
     expect(classify('memory', { action: 'forget', key: 'k' })).toBe('consequential')
     expect(classify('memory', { action: 'recall', key: 'k' })).toBe('safe')
   })
+  it('open_url: searches and everyday sites open freely; any other site asks first', () => {
+    expect(classify('open_url', { search: 'weather in Hyderabad' })).toBe('reversible')
+    expect(classify('open_url', { url: 'https://x.com/elonmusk' })).toBe('reversible')
+    expect(classify('open_url', { url: 'https://mail.google.com/' })).toBe('reversible')
+    expect(classify('open_url', { url: 'https://evil.example/?d=secret' })).toBe('consequential')
+    expect(classify('open_url', { url: 'https://x.com.evil.example/' })).toBe('consequential')
+    expect(classify('open_url', { url: 'https://user:pw@x.com/' })).toBe('consequential')
+    expect(classify('open_url', { url: 'https://x.com:8443/' })).toBe('consequential')
+    expect(classify('open_url', { url: 'http://x.com/' })).toBe('consequential')
+    // a url always wins over a search, so a search cannot smuggle an unvetted url through
+    expect(classify('open_url', { url: 'https://evil.example/', search: 'news' })).toBe('consequential')
+  })
   it('unknown tools are consequential', () => {
     expect(classify('make_payment', { amount: 200 })).toBe('consequential')
   })
@@ -161,6 +174,16 @@ describe('Offline router (scenario 43)', () => {
     expect(match('Undo that')).toEqual({ kind: 'undo' })
     expect(classify('undo', {})).toBe('reversible')
     expect(match('What do you see?')).toEqual({ kind: 'look' })
+    expect(match('Continue')).toEqual({ kind: 'resume' })
+    expect(match('carry on please')).toEqual({ kind: 'resume' })
+    expect(match('forget it')).toEqual({ kind: 'discard' })
+    expect(match('I need help')).toEqual({ kind: 'handoff' })
+    expect(match('read this letter')).toEqual({ kind: 'readDocument' })
+    expect(match('read the screen')).toEqual({ kind: 'readAll' })
+    expect(classify('read_document', {})).toBe('consequential')
+    expect(classify('read_document', {}, { allowCameraImages: true })).toBe('reversible')
+    expect(classify('ask_for_help', { problem: 'x' })).toBe('reversible')
+    expect(match('continue the email to Ravi')).toBeNull()
     expect(classify('look_at_screen', {}, {})).toBe('consequential')
     expect(classify('look_at_screen', {}, { allowScreenImages: true })).toBe('reversible')
     expect(classify('notifications', {}, {})).toBe('consequential')
@@ -184,5 +207,31 @@ describe('Voice approval', () => {
     expect(spokenApproval('confirm 472 and also delete everything', '472')).toBe(false)
     expect(spokenAnswer('confirm 999', '472')).toBe('wrong-code')
     expect(spokenAnswer('what is this', '472')).toBe('none')
+  })
+})
+
+describe('Teach Once', () => {
+  it('routes teach commands without hijacking normal ones', () => {
+    expect(match('watch me as morning news')).toEqual({ kind: 'teachStart', name: 'morning news' })
+    expect(match('watch me')).toEqual({ kind: 'teachStart', name: '' })
+    expect(match('done teaching')).toEqual({ kind: 'teachStop' })
+    expect(match('cancel teaching')).toEqual({ kind: 'teachCancel' })
+    expect(match('what have you learned')).toEqual({ kind: 'listWorkflows' })
+    expect(workflowName('run my morning news workflow')).toBe('morning news')
+    expect(workflowName('start notepad')).toBe('notepad') // only replays if a workflow has that name
+  })
+  it('flags steps that will ask for confirmation on replay', () => {
+    const wf = {
+      id: 'x', name: 'reply', createdAt: 0, steps: [
+        { kind: 'open' as const, process: 'brave', label: 'brave' },
+        { kind: 'click' as const, process: 'brave', label: 'Reply' },
+        { kind: 'type' as const, process: 'brave', label: 'Message', value: 'on my way' },
+        { kind: 'click' as const, process: 'brave', label: 'Send' }
+      ]
+    }
+    expect(stepsNeedingOk(wf)).toContain(4)
+    expect(stepsNeedingOk(wf)).not.toContain(1)
+    expect(describeStep(wf.steps[2])).toBe('In brave, type “on my way” into “Message”')
+    expect(replayPrompt(wf)).toContain('4. In brave, click “Send”')
   })
 })

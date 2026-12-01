@@ -220,11 +220,15 @@ class AgentUseCase @Inject constructor(
                     val signature = ExecutionPolicy.signature(toolCall.toolName, toolCall.input)
                     val resolved = resolveContext(toolCall.toolName, toolCall.input)
                     val context = resolved.context
+                    // Approvals are bound to the app + element shown on the card, not just the
+                    // tool input: the same "click Send" in another chat is a different action.
+                    val elementKey = resolved.element?.let { "${it.key}@${it.bounds}" }
+                    val token = ExecutionPolicy.approvalToken(signature, context.foregroundPackage, elementKey)
                     val policy = ExecutionPolicy.authorize(
                         toolName = toolCall.toolName,
                         input = toolCall.input,
                         autonomy = autonomy,
-                        preApproved = signature in remainingApprovals,
+                        preApproved = token in remainingApprovals,
                         context = context
                     )
 
@@ -241,7 +245,7 @@ class AgentUseCase @Inject constructor(
 
                     when (policy.decision) {
                         AuthorizationDecision.REQUIRE_CONFIRMATION -> {
-                            emit(AgentEvent.AuthorizationRequired(toolCall.toolName, toolCall.input, policy.reason, signature))
+                            emit(AgentEvent.AuthorizationRequired(toolCall.toolName, toolCall.input, policy.reason, token))
                             val note = "AUTHORIZATION REQUIRED — NOT EXECUTED. ${policy.reason} " +
                                 "Tell the user exactly what this will do and ask them to confirm. Do not claim it happened."
                             persistTool(sessionId, toolCall.toolName, "⏸ awaiting confirmation")
@@ -266,7 +270,9 @@ class AgentUseCase @Inject constructor(
                                     continue
                                 }
                             }
-                            if (policy.risk == ActionRisk.CONSEQUENTIAL) remainingApprovals.remove(signature)
+                            // Single use, and an approval expires as soon as anything else runs first:
+                            // it was given for the very next action on that exact screen.
+                            remainingApprovals.clear()
                             emit(AgentEvent.ToolCall(toolCall.toolName, toolCall.input))
                             val versionBefore = PerceptionHub.currentVersion
                             val execInput = bindAuthorizedTarget(toolCall.input, resolved.element)

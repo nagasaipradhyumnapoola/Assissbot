@@ -1,8 +1,11 @@
 import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from 'electron'
 import { join } from 'node:path'
+import { randomUUID } from 'node:crypto'
 import type { AgentEvent, Settings, TestResult } from '@shared/types'
-import { agent, ping } from './core/agent'
-import { activity, memory, notifications, reminders } from './core/store'
+import { agent, ping, pendingTaskAnnouncement } from './core/agent'
+import { activity, memory, notifications, reminders, task } from './core/store'
+import { describeStep, stepsNeedingOk, teach } from './core/teach'
+import { setCameraCapturer } from './core/tools'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { isPrivate, redact } from './core/sensitive'
 import { getSecret, getSettings, seedDevSecrets, setSecret, settingsView, updateSettings } from './core/settings'
@@ -45,6 +48,11 @@ function createMain() {
   })
   // Started at sign-in: stay hidden in the tray, already listening.
   main.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) main?.show() })
+  // Task recovery: after a crash, restart or reboot, offer to pick the unfinished task back up.
+  main.webContents.once('did-finish-load', () => {
+    const text = pendingTaskAnnouncement()
+    if (text) setTimeout(() => broadcast('narration', { text, important: true, local: true }), 2500)
+  })
   main.on('close', (e) => {
     if (!quitting) { e.preventDefault(); main?.hide() } // keep running in the tray
   })
@@ -74,6 +82,20 @@ function createCompanion() {
 function broadcast(channel: string, payload: unknown) {
   for (const w of [main, companion]) if (w && !w.isDestroyed()) w.webContents.send(channel, payload)
 }
+
+// ── Camera (document reading): the renderer owns getUserMedia; main asks it for one frame ──
+const cameraWaiters = new Map<string, { resolve: (b: Buffer) => void; reject: (e: Error) => void }>()
+setCameraCapturer(async () => {
+  if (!main || main.isDestroyed()) throw new Error('the app window is closed')
+  broadcast('narration', { text: 'Hold the page about a forearm away from the camera, text facing it. Taking the picture in 3 seconds.', important: true, local: true })
+  await new Promise((r) => setTimeout(r, 3500))
+  const id = randomUUID()
+  return await new Promise<Buffer>((resolve, reject) => {
+    const t = setTimeout(() => { cameraWaiters.delete(id); reject(new Error('the camera did not respond')) }, 15_000)
+    cameraWaiters.set(id, { resolve: (b) => { clearTimeout(t); resolve(b) }, reject: (e) => { clearTimeout(t); reject(e) } })
+    main!.webContents.send('camera:capture', id)
+  })
+})
 
 function emit(e: AgentEvent) {
   broadcast('agent:event', e)
@@ -250,6 +272,21 @@ function registerIpc() {
   })
   ipcMain.handle('provider:models', async () => { try { return await listModels() } catch { return [] } })
 
+  ipcMain.handle('camera:frame', (_e, id: string, dataUrl: string | null, error?: string) => {
+    const p = cameraWaiters.get(String(id))
+    if (!p) return false
+    cameraWaiters.delete(String(id))
+    const m = typeof dataUrl === 'string' ? dataUrl.match(/^data:image\/jpeg;base64,([A-Za-z0-9+/=]+)$/) : null
+    if (m && m[1].length < 12_000_000) p.resolve(Buffer.from(m[1], 'base64'))
+    else p.reject(new Error(error ? String(error).slice(0, 200) : 'no picture'))
+    return true
+  })
+  ipcMain.handle('task:get', () => {
+    const t = task.get()
+    return t ? { goal: t.goal, steps: t.steps.length, state: t.state, updatedAt: t.updatedAt } : null
+  })
+  ipcMain.handle('workflows:list', () => teach.list().map((w) => ({ id: w.id, name: w.name, createdAt: w.createdAt, steps: w.steps.map(describeStep), asks: stepsNeedingOk(w) })))
+  ipcMain.handle('workflows:delete', (_e, id: string) => { teach.remove(String(id)); return true })
   ipcMain.handle('memory:list', () => Object.entries(memory.all()).map(([key, v]) => ({ key, value: v.value, at: v.at })))
   ipcMain.handle('memory:forget', (_e, key: string) => { memory.forget(String(key)); return true })
   ipcMain.handle('memory:export', () => {

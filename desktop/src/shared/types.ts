@@ -130,11 +130,16 @@ export interface Settings {
   readNotifications: boolean
   /** Send window pictures for description without asking each time. */
   allowScreenImages: boolean
+  /** Send camera photos of documents to the AI without asking (a spoken "read this" always counts as asking). */
+  allowCameraImages: boolean
   /** Let the AI read notification text without asking each time. */
   allowNotificationContent: boolean
   /** Launch at Windows sign-in (hidden, listening) so it is always available. */
   startAtLogin: boolean
   userName: string
+  /** Trusted person for "get help": only ever set by the user in Settings, never by the AI. */
+  trustedName: string
+  trustedEmail: string
   onboarded: boolean
 }
 

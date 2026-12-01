@@ -70,6 +70,8 @@ internal static class Program
         "wakeStart" => Wake.Start(req["culture"]?.GetValue<string>()),
         "wakeStop" => Wake.Stop(),
         "notificationsStart" => Toasts.Start(),
+        "teachStart" => Teach.Start(Excludes(req)),
+        "teachStop" => Teach.Stop(),
         _ => throw new InvalidOperationException($"Unknown command '{cmd}'")
     };
 
@@ -734,5 +736,104 @@ internal static class Toasts
         });
         _started = true;
         return new JsonObject { ["watching"] = true };
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+/**
+ * Teach Once: while the user explicitly demonstrates a workflow, record WHAT they used —
+ * semantic steps (control label, type, app), never coordinates and never keystrokes.
+ * Password fields are skipped; private apps are filtered again on the Node side.
+ */
+internal static class Teach
+{
+    private static bool _on;
+    private static HashSet<int> _exclude = new();
+    private static AutomationElement? _focusedEdit;
+    private static string _editStart = "";
+    private static AutomationEventHandler? _invoked, _selected;
+    private static AutomationFocusChangedEventHandler? _focus;
+
+    public static JsonNode Start(HashSet<int> exclude)
+    {
+        if (_on) return new JsonObject { ["recording"] = true };
+        _exclude = exclude;
+        _invoked = (s, _) => Record(s as AutomationElement, "click");
+        _selected = (s, _) => Record(s as AutomationElement, "select");
+        _focus = (s, _) => OnFocus(s as AutomationElement);
+        Automation.AddAutomationEventHandler(InvokePattern.InvokedEvent, AutomationElement.RootElement, TreeScope.Subtree, _invoked);
+        Automation.AddAutomationEventHandler(SelectionItemPattern.ElementSelectedEvent, AutomationElement.RootElement, TreeScope.Subtree, _selected);
+        Automation.AddAutomationFocusChangedEventHandler(_focus);
+        _on = true;
+        return new JsonObject { ["recording"] = true };
+    }
+
+    public static JsonNode Stop()
+    {
+        if (!_on) return new JsonObject { ["recording"] = false };
+        FlushEdit();
+        try { if (_invoked != null) Automation.RemoveAutomationEventHandler(InvokePattern.InvokedEvent, AutomationElement.RootElement, _invoked); } catch { }
+        try { if (_selected != null) Automation.RemoveAutomationEventHandler(SelectionItemPattern.ElementSelectedEvent, AutomationElement.RootElement, _selected); } catch { }
+        try { if (_focus != null) Automation.RemoveAutomationFocusChangedEventHandler(_focus); } catch { }
+        _on = false;
+        return new JsonObject { ["recording"] = false };
+    }
+
+    private static void OnFocus(AutomationElement? el)
+    {
+        if (!_on || el == null) return;
+        try
+        {
+            FlushEdit(); // leaving a text field: record what ended up in it
+            var ct = el.Current.ControlType;
+            if ((ct == ControlType.Edit || ct == ControlType.ComboBox || ct == ControlType.Document) && !el.Current.IsPassword
+                && el.TryGetCurrentPattern(ValuePattern.Pattern, out var vp))
+            {
+                _focusedEdit = el;
+                _editStart = ((ValuePattern)vp).Current.Value ?? "";
+            }
+        }
+        catch { /* element vanished */ }
+    }
+
+    private static void FlushEdit()
+    {
+        var el = _focusedEdit;
+        _focusedEdit = null;
+        if (el == null) return;
+        try
+        {
+            if (el.Current.IsPassword || !el.TryGetCurrentPattern(ValuePattern.Pattern, out var vp)) return;
+            var value = ((ValuePattern)vp).Current.Value ?? "";
+            if (value == _editStart || value.Length == 0) return;
+            Record(el, "type", value.Length > 300 ? value[..300] : value);
+        }
+        catch { /* gone */ }
+    }
+
+    private static void Record(AutomationElement? el, string kind, string? value = null)
+    {
+        if (!_on || el == null) return;
+        try
+        {
+            var pid = el.Current.ProcessId;
+            if (_exclude.Contains(pid) || el.Current.IsPassword) return;
+            var label = (el.Current.Name ?? "").Trim();
+            if (label.Length == 0) label = (el.Current.AutomationId ?? "").Trim();
+            if (label.Length == 0 && kind != "type") return; // nothing a human (or replay) could name
+            var top = Native.GetForegroundWindow();
+            var o = new JsonObject
+            {
+                ["event"] = "teach",
+                ["kind"] = kind,
+                ["process"] = Native.ProcessName(pid),
+                ["title"] = Native.Title(top),
+                ["label"] = label.Length > 120 ? label[..120] : label,
+                ["controlType"] = el.Current.ControlType.ProgrammaticName.Replace("ControlType.", "")
+            };
+            if (value != null) o["value"] = value;
+            Program.Event(o);
+        }
+        catch { /* element vanished mid-read */ }
     }
 }
