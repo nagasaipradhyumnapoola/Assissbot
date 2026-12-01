@@ -87,6 +87,8 @@ class Agent {
   private lastReply = ''
   busy = false
   private awaitingOk = false
+  /** True while a taught workflow is being replayed (kept across its approval continuations). */
+  private replaying = false
 
   reset() { this.history = []; this.lastReply = '' }
 
@@ -206,6 +208,7 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
       // ── Deterministic fast path: no AI call, works offline ────────────────
       if (approved.size === 0) {
         const say = (text: string) => { this.lastReply = text; activity.add({ kind: 'reply', summary: text, evidence: 'on-device command' }); emit({ type: 'reply', text }); emit({ type: 'phase', phase: 'idle' }) }
+        this.replaying = false // a new request ends any replay
         let cmd = match(userText)
         // ── Teach Once ──
         if (teach.recording) {
@@ -259,6 +262,7 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
           // Replay goes through the normal loop: every step is re-observed and policy-gated.
           task.start(userText)
           prompt = replayPrompt(wf)
+          this.replaying = true
         } else if (cmd?.kind === 'resume' || cmd?.kind === 'discard') {
           const t = task.get()
           if (!t) { say('There is no unfinished task to continue.'); return }
@@ -368,6 +372,7 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
     let resolved: { ctx: ActionContext; element: ScreenElement | null }
     try { resolved = await this.context(tool, input) } catch (e) { return { content: `FAILED: could not observe the screen (${(e as Error).message}).`, failed: true } }
 
+    resolved.ctx.replaying = this.replaying
     // An approval only counts for the same window and element the user saw on the card.
     const bound = this.bindings.get(sig)
     const sameTarget = !!bound && bound.process === (resolved.ctx.process ?? null) && !!bound.private === !!resolved.ctx.private &&

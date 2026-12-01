@@ -751,6 +751,7 @@ internal static class Teach
     private static HashSet<int> _exclude = new();
     private static AutomationElement? _focusedEdit;
     private static string _editStart = "";
+    private static string _editTitle = "";
     private static AutomationEventHandler? _invoked, _selected;
     private static AutomationFocusChangedEventHandler? _focus;
 
@@ -791,6 +792,8 @@ internal static class Teach
             {
                 _focusedEdit = el;
                 _editStart = ((ValuePattern)vp).Current.Value ?? "";
+                // The owning window is captured NOW: by the time focus leaves, another window may be in front.
+                _editTitle = WindowTitleOf(el);
             }
         }
         catch { /* element vanished */ }
@@ -806,12 +809,31 @@ internal static class Teach
             if (el.Current.IsPassword || !el.TryGetCurrentPattern(ValuePattern.Pattern, out var vp)) return;
             var value = ((ValuePattern)vp).Current.Value ?? "";
             if (value == _editStart || value.Length == 0) return;
-            Record(el, "type", value.Length > 300 ? value[..300] : value);
+            Record(el, "type", value.Length > 300 ? value[..300] : value, _editTitle);
         }
         catch { /* gone */ }
     }
 
-    private static void Record(AutomationElement? el, string kind, string? value = null)
+    /** Title of the element's OWN top-level window (not whatever happens to be in front). */
+    private static string WindowTitleOf(AutomationElement el)
+    {
+        try
+        {
+            var walker = TreeWalker.ControlViewWalker;
+            AutomationElement node = el;
+            while (true)
+            {
+                var parent = walker.GetParent(node);
+                if (parent == null || parent == AutomationElement.RootElement) break;
+                node = parent;
+            }
+            var h = new IntPtr(node.Current.NativeWindowHandle);
+            return h != IntPtr.Zero ? Native.Title(h) : (node.Current.Name ?? "");
+        }
+        catch { return ""; }
+    }
+
+    private static void Record(AutomationElement? el, string kind, string? value = null, string? ownerTitle = null)
     {
         if (!_on || el == null) return;
         try
@@ -821,13 +843,12 @@ internal static class Teach
             var label = (el.Current.Name ?? "").Trim();
             if (label.Length == 0) label = (el.Current.AutomationId ?? "").Trim();
             if (label.Length == 0 && kind != "type") return; // nothing a human (or replay) could name
-            var top = Native.GetForegroundWindow();
             var o = new JsonObject
             {
                 ["event"] = "teach",
                 ["kind"] = kind,
                 ["process"] = Native.ProcessName(pid),
-                ["title"] = Native.Title(top),
+                ["title"] = ownerTitle ?? WindowTitleOf(el),
                 ["label"] = label.Length > 120 ? label[..120] : label,
                 ["controlType"] = el.Current.ControlType.ProgrammaticName.Replace("ControlType.", "")
             };

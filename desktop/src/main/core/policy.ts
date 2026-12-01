@@ -16,6 +16,8 @@ export interface ActionContext {
   /** User allowed sending window pictures for description without asking each time. */
   allowScreenImages?: boolean
   allowCameraImages?: boolean
+  /** A taught workflow is being replayed: its recorded labels came from screens, not from the user. */
+  replaying?: boolean
   allowNotificationContent?: boolean
   focusedAutomationId?: string | null
   /** Focused element is inside web page content (verified by the helper). Unknown ⇒ treated as true. */
@@ -71,16 +73,33 @@ export const TRUSTED_SITES = [
   'netflix.com', 'spotify.com', 'hotstar.com', 'jiocinema.com', 'ndtv.com', 'thehindu.com', 'bbc.com'
 ]
 
-/** https, default port, no embedded credentials, and the host is (a subdomain of) a trusted site. */
+/** Well-known first-party subdomains (no user-hosted content) that may open freely. */
+const TRUSTED_SUBDOMAINS = new Set([
+  'mail.google.com', 'maps.google.com', 'news.google.com', 'calendar.google.com', 'translate.google.com',
+  'music.youtube.com', 'web.whatsapp.com', 'outlook.live.com', 'outlook.office.com'
+])
+/** Redirectors and pages that forward visitors or their data elsewhere, even on trusted sites. */
+const REDIRECT_PATH = /^\/(url|redirect|redir|out|away|l\.php|link|linkout|r|exit|safe_?browsing)(\/|$)/i
+
+/**
+ * Opens without asking only when the link cannot carry data to a third party: https, default port,
+ * no credentials, NO query string or fragment, a short path that is not a redirector, and the host is
+ * a trusted site itself (or www./m.), a known first-party subdomain, or a Wikipedia language site.
+ * User-content hosts (docs/sites/script.google.com, gist.github.com, forms…) are therefore excluded.
+ */
 export function isTrustedUrl(raw: string): boolean {
   let u: URL
   try { u = new URL(raw.trim()) } catch { return false }
   if (u.protocol !== 'https:' || u.username || u.password || u.port) return false
+  if (u.search || u.hash || raw.includes('?') || raw.includes('#')) return false
+  if (u.pathname.length > 80 || REDIRECT_PATH.test(u.pathname)) return false
   const host = u.hostname.toLowerCase().replace(/\.$/, '')
-  return TRUSTED_SITES.some((d) => host === d || host.endsWith('.' + d))
+  if (TRUSTED_SUBDOMAINS.has(host) || /^[a-z]{2,3}(-[a-z]+)?\.(m\.)?wikipedia\.org$/.test(host)) return true
+  return TRUSTED_SITES.some((d) => host === d || host === 'www.' + d || host === 'm.' + d)
 }
 
 export function classify(tool: string, input: Input, ctx: ActionContext = {}): ActionRisk {
+  if (ctx.replaying && tool !== 'screen' && tool !== 'open_app') return 'consequential'
   const action = str(input.action).toLowerCase().trim()
   switch (tool) {
     case 'screen':
@@ -196,6 +215,7 @@ export function authorize(
 function reasonFor(tool: string, input: Input, ctx: ActionContext): string {
   if (tool === 'screen' && isSensitive(ctx.process, ctx.title))
     return `This is inside ${ctx.process} — terminals, system settings, banking and password apps always need your OK.`
+  if (ctx.replaying && tool !== 'screen' && tool !== 'open_app') return 'During a replay only the clicks and typing you demonstrated run on their own; anything else needs your OK.'
   if (tool === 'files') return 'Changing, sharing or deleting files needs your OK.'
   if (tool === 'open_url') return 'This opens a site that is not on the everyday list. Check the full address before you agree.'
   if (tool === 'memory') return 'Saved memories are used in every future conversation, so you confirm exactly what is kept.'

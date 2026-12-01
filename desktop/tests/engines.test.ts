@@ -142,6 +142,25 @@ describe('Authorization policy', () => {
     // a url always wins over a search, so a search cannot smuggle an unvetted url through
     expect(classify('open_url', { url: 'https://evil.example/', search: 'news' })).toBe('consequential')
   })
+  it('open_url never auto-opens links that could carry data', () => {
+    expect(classify('open_url', { url: 'https://www.google.com/url?q=https://evil.example' })).toBe('consequential')
+    expect(classify('open_url', { url: 'https://x.com/search?q=secret' })).toBe('consequential')
+    expect(classify('open_url', { url: 'https://x.com/home#secret' })).toBe('consequential')
+    expect(classify('open_url', { url: 'https://script.google.com/macros/s/abc/exec' })).toBe('consequential')
+    expect(classify('open_url', { url: 'https://docs.google.com/forms/d/x' })).toBe('consequential')
+    expect(classify('open_url', { url: 'https://gist.github.com/x' })).toBe('consequential')
+    expect(classify('open_url', { url: 'https://l.facebook.com/l.php' })).toBe('consequential')
+    expect(classify('open_url', { url: 'https://www.youtube.com/redirect' })).toBe('consequential')
+    expect(classify('open_url', { url: 'https://en.wikipedia.org/wiki/Hyderabad' })).toBe('reversible')
+    expect(classify('open_url', { url: 'https://www.amazon.in/' })).toBe('reversible')
+  })
+  it('during a replay only screen steps and app launches run without asking', () => {
+    const ctx = { replaying: true }
+    expect(classify('open_url', { url: 'https://x.com/' }, ctx)).toBe('consequential')
+    expect(classify('ask_for_help', { problem: 'x' }, ctx)).toBe('consequential')
+    expect(classify('copy_to_clipboard', { text: 'x' }, ctx)).toBe('consequential')
+    expect(classify('open_app', { name: 'Notepad' }, ctx)).toBe('reversible')
+  })
   it('unknown tools are consequential', () => {
     expect(classify('make_payment', { amount: 200 })).toBe('consequential')
   })
@@ -232,6 +251,7 @@ describe('Teach Once', () => {
     expect(stepsNeedingOk(wf)).toContain(4)
     expect(stepsNeedingOk(wf)).not.toContain(1)
     expect(describeStep(wf.steps[2])).toBe('In brave, type “on my way” into “Message”')
-    expect(replayPrompt(wf)).toContain('4. In brave, click “Send”')
+    expect(replayPrompt(wf)).toContain('"control": "Send"')
+    expect(replayPrompt(wf)).toContain('<recorded_steps>')
   })
 })
