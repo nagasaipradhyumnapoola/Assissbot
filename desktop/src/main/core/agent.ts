@@ -15,6 +15,7 @@ import { getSettings } from './settings'
 import { match, workflowName, type LocalCommand } from './router'
 import { describeStep, replayPrompt, stepsNeedingOk, teach } from './teach'
 import { call } from './helper'
+import { logs } from './logs'
 
 type Emit = (e: AgentEvent) => void
 type Input = Record<string, unknown>
@@ -51,6 +52,9 @@ export function stepLabel(tool: string, input: Input): string {
     case 'read_document': return 'Reading the page with the camera'
     case 'notifications': return 'Checking notifications'
     case 'undo': return `Undoing ${peekUndo()?.label ?? 'the last action'}`
+    case 'planner': return ({ list: 'Checking Planner tasks', add: `Adding task “${s(input.title)}”`, start: 'Starting task', complete: 'Completing task', delete: 'Deleting task' } as Record<string, string>)[a] ?? 'Updating Planner'
+    case 'calendar': return ({ upcoming: 'Checking upcoming meetings', today: "Checking today's schedule", sync: 'Syncing calendar', create_event: `Scheduling “${s(input.title)}”` } as Record<string, string>)[a] ?? 'Checking Calendar'
+    case 'mail': return ({ inbox: 'Checking inbox emails', extract_tasks: 'Extracting meetings and tasks from mail', draft: `Preparing email draft to ${s(input.to)}`, send: `Sending email to ${s(input.to)}` } as Record<string, string>)[a] ?? 'Working with mail'
     default: return tool
   }
 }
@@ -69,6 +73,9 @@ function describeForConfirmation(tool: string, input: Input, target?: ScreenElem
     case 'notifications': return 'Send your recent notifications to the AI to read or summarize them'
     case 'look_at_screen': return `Send a picture of “${perception.latest?.title ?? 'the current window'}” to the AI to describe it`
     case 'read_document': return 'Take a photo with your camera and send it to the AI to read the page'
+    case 'calendar': return `Create calendar event “${s(input.title)}”`
+    case 'mail': return s(input.action) === 'send' ? `Send email to ${s(input.to)} (${s(input.subject)})` : 'Read inbox email summaries and send them to the AI'
+    case 'planner': return `Delete task “${s(input.title || input.id)}”`
     default: return stepLabel(tool, input)
   }
 }
@@ -129,7 +136,7 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
 
   /** Resolve what an action will actually touch, with the same resolver the executor uses. */
   private async context(tool: string, input: Input): Promise<{ ctx: ActionContext; element: ScreenElement | null }> {
-    if (tool === 'notifications') return { ctx: { process: perception.latest?.process, title: perception.latest?.title, allowNotificationContent: getSettings().allowNotificationContent }, element: null }
+    if (tool === 'notifications' || tool === 'mail') return { ctx: { process: perception.latest?.process, title: perception.latest?.title, allowNotificationContent: getSettings().allowNotificationContent }, element: null }
     if (tool === 'undo') return { ctx: { process: perception.latest?.process, title: perception.latest?.title, undoRisk: peekUndo()?.risk ?? null }, element: null }
     if (tool === 'look_at_screen') {
       const w = await perception.windowInfo()
@@ -388,6 +395,7 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
     const label = stepLabel(tool, input)
 
     if (policy.decision === 'confirm') {
+      logs.add('policy', 'warn', `Confirmation required: ${label}`, policy.reason)
       const pending: PendingAuthorization = {
         id: randomUUID(), tool, headline: describeForConfirmation(tool, input, resolved.element),
         details: Object.entries(input).filter(([k]) => !k.startsWith('__')).map(([k, v]) => `${k}=${typeof v === 'string' ? v : JSON.stringify(v)}`).join('; '),
@@ -402,6 +410,7 @@ Reply in the user's language (English, Hindi, Telugu, Tamil and other Indian lan
       return { content: `AUTHORIZATION REQUIRED — NOT EXECUTED. ${policy.reason} Tell the user exactly what this will do and ask them to confirm. Do not claim it happened.`, failed: false }
     }
     if (policy.decision === 'deny') {
+      logs.add('policy', 'error', `Blocked: ${label}`, policy.reason)
       emit({ type: 'tool', tool, label, status: 'blocked' })
       activity.add({ kind: 'blocked', summary: label, tool, risk: policy.risk, outcome: 'blocked' })
       return { content: `DENIED by device policy: ${policy.reason}`, failed: true }

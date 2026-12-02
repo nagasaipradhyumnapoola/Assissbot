@@ -1,4 +1,4 @@
-name: Release Windows Installer
+name: Release Windows & macOS
 
 on:
   push:
@@ -32,20 +32,22 @@ jobs:
       - name: Install desktop dependencies
         working-directory: desktop
         run: |
+          $env:PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = '1'
           npm ci
           node node_modules/electron/install.js
 
-      - name: Typecheck and unit tests
+      - name: Typecheck, unit tests, and Windows installer build
         working-directory: desktop
         run: |
           npm run typecheck
           npm test
+          npm run dist
 
-      - name: Build Windows NSIS installer
+      - name: Run Playwright Electron E2E & multi-process tests
         working-directory: desktop
-        run: npm run dist
+        run: npm run test:e2e
 
-      - name: Publish GitHub Release
+      - name: Publish Windows Release Assets
         env:
           GH_TOKEN: ${{ github.token }}
         shell: pwsh
@@ -65,3 +67,49 @@ jobs:
           } else {
             gh release create $tag @assets --title "Assissbot $tag" --generate-notes
           }
+
+  build-macos:
+    needs: build-windows
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install desktop dependencies
+        working-directory: desktop
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+
+      - name: Typecheck, unit tests, and macOS build
+        working-directory: desktop
+        run: |
+          npm run typecheck
+          npm test
+          npm run dist:mac
+
+      - name: Run Playwright Electron E2E & multi-process tests
+        working-directory: desktop
+        run: npm run test:e2e
+
+      - name: Upload macOS Release Assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG=$(node -e "const p=require('./desktop/package.json'); console.log(process.env.GITHUB_REF_TYPE==='tag' ? process.env.GITHUB_REF_NAME : 'v'+p.version)")
+          ASSETS=()
+          for f in desktop/dist/Assissbot-*.dmg desktop/dist/Assissbot-*.zip; do
+            [ -f "$f" ] && ASSETS+=("$f")
+          done
+          if [ ${#ASSETS[@]} -eq 0 ]; then echo "No macOS artifacts found"; exit 1; fi
+          gh release upload "$TAG" "${ASSETS[@]}" --clobber

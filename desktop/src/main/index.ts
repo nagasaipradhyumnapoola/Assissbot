@@ -1,18 +1,27 @@
-import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, screen, shell, Tray } from 'electron'
+import { app, BrowserWindow, globalShortcut, ipcMain, Menu, nativeImage, Notification, screen, shell, Tray } from 'electron'
 import { join } from 'node:path'
 import { randomUUID } from 'node:crypto'
-import type { AgentEvent, Settings, TestResult } from '@shared/types'
+import type { AgentEvent, PlannerTask, Settings, TestResult } from '@shared/types'
 import { agent, ping, pendingTaskAnnouncement } from './core/agent'
 import { activity, memory, notifications, reminders, task } from './core/store'
 import { describeStep, stepsNeedingOk, teach } from './core/teach'
 import { setCameraCapturer } from './core/tools'
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { isPrivate, redact } from './core/sensitive'
-import { getSecret, getSettings, seedDevSecrets, setSecret, settingsView, updateSettings } from './core/settings'
+import { getSecret, getSettings, seedDevSecrets, setSecret, settingsView, updateSettings, type SecretName } from './core/settings'
 import { chat, listModels, pcm16ToWav, ProviderError, synthesize, transcribe } from './core/llm'
 import { perception } from './core/perception'
 import { narrate } from './core/delta'
 import { call, helperEvents, stopHelper } from './core/helper'
+import { logs } from './core/logs'
+import { personal, vaultCreateFolder, vaultDelete, vaultList, vaultRead, vaultRoot, vaultWrite } from './core/personal'
+import { connectGoogle, createGoogleCalendarEvent, disconnectGoogle, syncGoogleCalendar, syncIcsCalendar } from './core/google'
+import { sendEmailDirect, syncMail } from './core/mail'
+
+// Allow isolated data directories for Playwright E2E and multi-profile runs.
+if (process.env.ASSISSBOT_DATA_DIR?.trim()) {
+  app.setPath('userData', process.env.ASSISSBOT_DATA_DIR.trim())
+}
 
 let main: BrowserWindow | null = null
 let companion: BrowserWindow | null = null
@@ -21,6 +30,7 @@ let lastLanguage: string | null = null
 let quitting = false
 
 const isDev = !app.isPackaged && !!process.env.ELECTRON_RENDERER_URL
+const isMac = process.platform === 'darwin'
 const iconPath = () => join(app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources'), 'icon.png')
 
 function load(win: BrowserWindow, hash = '') {
@@ -44,32 +54,46 @@ function overlayColors(theme: Settings['theme']) {
   return { color: '#00000000', symbolColor: '#a1a1aa' }
 }
 
+function rightDockBounds(compact: boolean) {
+  const { workArea } = screen.getPrimaryDisplay()
+  const width = compact
+    ? Math.min(460, Math.max(380, workArea.width - 24))
+    : Math.min(820, Math.max(660, workArea.width - 48))
+  const height = Math.max(580, workArea.height - 24)
+  const x = Math.round(workArea.x + workArea.width - width - 12)
+  const y = Math.round(workArea.y + 12)
+  return { x, y, width, height }
+}
+
 function createMain() {
-  const theme = getSettings().theme
+  const st = getSettings()
+  const bounds = rightDockBounds(st.dockCompact)
   main = new BrowserWindow({
-    width: 460, height: 780, minWidth: 380, minHeight: 560,
-    show: false, backgroundColor: theme === 'light' ? '#ffffff' : '#050506', title: 'Assissbot', icon: iconPath(),
-    titleBarStyle: 'hidden',
-    titleBarOverlay: { ...overlayColors(theme), height: 40 },
-    webPreferences: { ...secureWebPrefs(), backgroundThrottling: false } // keeps listening while hidden
+    ...bounds,
+    minWidth: 420,
+    minHeight: 540,
+    show: false,
+    backgroundColor: st.theme === 'light' ? '#ffffff' : '#09090b',
+    title: 'Assissbot',
+    icon: iconPath(),
+    alwaysOnTop: !!st.dockPinned,
+    titleBarStyle: isMac ? 'hiddenInset' : 'hidden',
+    ...(isMac ? {} : { titleBarOverlay: { ...overlayColors(st.theme), height: 40 } }),
+    webPreferences: { ...secureWebPrefs(), backgroundThrottling: false }
   })
-  // Started at sign-in: stay hidden in the tray, already listening.
   main.once('ready-to-show', () => { if (!process.argv.includes('--hidden')) main?.show() })
-  // Task recovery: after a crash, restart or reboot, offer to pick the unfinished task back up.
   main.webContents.once('did-finish-load', () => {
     const text = pendingTaskAnnouncement()
     if (text) setTimeout(() => broadcast('narration', { text, important: true, local: true }), 2500)
   })
   main.on('close', (e) => {
-    if (!quitting) { e.preventDefault(); main?.hide() } // keep running in the tray
+    if (!quitting && !process.env.ASSISSBOT_E2E) { e.preventDefault(); main?.hide() }
   })
-  // Never let the UI navigate or open windows on its own.
   main.webContents.setWindowOpenHandler(({ url }) => {
     if (url.startsWith('https://')) shell.openExternal(url)
     return { action: 'deny' }
   })
   main.webContents.on('will-navigate', (e) => e.preventDefault())
-  // Microphone only; every other permission is denied.
   main.webContents.session.setPermissionRequestHandler((_wc, permission, cb) => cb(permission === 'media'))
   load(main)
 }
@@ -77,7 +101,7 @@ function createMain() {
 function createCompanion() {
   const { workArea } = screen.getPrimaryDisplay()
   companion = new BrowserWindow({
-    width: 420, height: 72, x: Math.round(workArea.x + workArea.width / 2 - 210), y: workArea.y + 10,
+    width: 420, height: 72, x: Math.round(workArea.x + workArea.width - 432), y: workArea.y + 12,
     frame: false, transparent: true, resizable: false, alwaysOnTop: true, skipTaskbar: true, focusable: true,
     show: false, hasShadow: false, webPreferences: secureWebPrefs()
   })
@@ -90,7 +114,7 @@ function broadcast(channel: string, payload: unknown) {
   for (const w of [main, companion]) if (w && !w.isDestroyed()) w.webContents.send(channel, payload)
 }
 
-// ── Camera (document reading): the renderer owns getUserMedia; main asks it for one frame ──
+// ── Camera (document reading) ────────────────────────────────────────────────
 const cameraWaiters = new Map<string, { resolve: (b: Buffer) => void; reject: (e: Error) => void }>()
 setCameraCapturer(async () => {
   if (!main || main.isDestroyed()) throw new Error('the app window is closed')
@@ -106,7 +130,6 @@ setCameraCapturer(async () => {
 
 function emit(e: AgentEvent) {
   broadcast('agent:event', e)
-  // The companion pill appears whenever Assissbot is working and its main window isn't in front.
   if (e.type === 'phase') {
     const active = e.phase === 'executing' || e.phase === 'understanding' || e.phase === 'awaiting'
     if (active && !(main?.isVisible() && main.isFocused())) companion?.showInactive()
@@ -115,7 +138,8 @@ function emit(e: AgentEvent) {
 }
 
 function showMain(startVoice = false) {
-  if (!main) return
+  if (!main || main.isDestroyed()) return
+  if (main.isMinimized()) main.restore()
   main.show()
   main.focus()
   if (startVoice) main.webContents.send('voice:trigger')
@@ -126,10 +150,10 @@ function registerHotkey() {
   const key = getSettings().hotkey || 'Control+Shift+Space'
   try {
     globalShortcut.register(key, () => {
-      if (agent.busy) { agent.stop(); return } // the hotkey doubles as a global STOP
+      if (agent.busy) { agent.stop(); return }
       showMain(true)
     })
-  } catch { /* invalid accelerator — keep the app usable */ }
+  } catch { /* invalid accelerator */ }
 }
 
 function createTray() {
@@ -137,12 +161,58 @@ function createTray() {
   tray.setToolTip('Assissbot')
   tray.setContextMenu(Menu.buildFromTemplate([
     { label: 'Open Assissbot', click: () => showMain() },
+    { label: 'Dock to right edge', click: () => { if (main) { main.setBounds(rightDockBounds(getSettings().dockCompact)); showMain() } } },
     { label: 'Talk', click: () => showMain(true) },
     { label: 'Stop current task', click: () => agent.stop() },
     { type: 'separator' },
     { label: 'Quit', click: () => { quitting = true; app.quit() } }
   ]))
   tray.on('click', () => showMain())
+}
+
+// ── On-time Reminders & Calendar Meeting Alerts ──────────────────────────────
+function fireAlert(title: string, body: string, channel: 'reminder:fired' | 'calendar:alert', payload: unknown) {
+  try { new Notification({ title, body }).show() } catch { /* headless/Linux CI */ }
+  logs.add(channel === 'reminder:fired' ? 'reminder' : 'calendar', 'ok', `${title}: ${body}`)
+  broadcast(channel, payload)
+  const st = getSettings()
+  if (st.mode === 'accessibility' || st.handsFree || st.speakReplies) {
+    broadcast('narration', { text: `${title}. ${body}`, important: true, local: true })
+  }
+}
+
+let calendarTimer: NodeJS.Timeout | null = null
+function startCalendarScheduler() {
+  reminders.onFire = (r) => {
+    fireAlert('Assissbot reminder', r.text, 'reminder:fired', r)
+  }
+  reminders.restore()
+
+  const tick = () => {
+    const now = Date.now()
+    const leadMs = (getSettings().reminderLeadMinutes ?? 10) * 60_000
+    for (const ev of personal.listEvents()) {
+      const diff = ev.startAt - now
+      if (!ev.remindedLead && leadMs > 0 && diff > 60_000 && diff <= leadMs) {
+        personal.markEventReminded(ev.id, 'lead')
+        const mins = Math.max(1, Math.round(diff / 60_000))
+        fireAlert(`Meeting in ${mins} min`, `${ev.title}${ev.location ? ` · ${ev.location}` : ''}`, 'calendar:alert', { event: ev, kind: 'lead' })
+      } else if (!ev.remindedStart && diff <= 60_000 && diff >= -120_000) {
+        personal.markEventReminded(ev.id, 'start')
+        fireAlert('Meeting starting now', `${ev.title}${ev.meetingLink ? ' · Meeting link ready' : ''}`, 'calendar:alert', { event: ev, kind: 'start' })
+      }
+    }
+  }
+  if (calendarTimer) clearInterval(calendarTimer)
+  calendarTimer = setInterval(tick, 15_000)
+  setTimeout(tick, 3000)
+
+  // Periodic background sync when connected (every 10 min)
+  setInterval(() => {
+    const st = getSettings()
+    if (st.googleConnected) void syncGoogleCalendar().catch((e) => logs.add('calendar', 'warn', 'Google Calendar sync failed', (e as Error).message))
+    if (st.calendarIcsUrl) void syncIcsCalendar().catch((e) => logs.add('calendar', 'warn', 'iCal sync failed', (e as Error).message))
+  }, 10 * 60_000)
 }
 
 // ── Accessibility Mode: spoken Delta announcements ───────────────────────────
@@ -171,6 +241,7 @@ perception.on('delta', (d: import('@shared/types').ScreenDelta) => {
 
 function startNarrationLoop() {
   if (narrationTimer) clearInterval(narrationTimer)
+  if (process.env.ASSISSBOT_E2E) return
   narrationTimer = setInterval(async () => {
     if (getSettings().mode !== 'accessibility' || agent.busy) return
     try {
@@ -181,13 +252,14 @@ function startNarrationLoop() {
         lastWindowKey = key
         await perception.refresh()
       }
-    } catch { /* helper busy; next tick */ }
+    } catch { /* helper busy */ }
   }, 1500)
 }
 
 // ── Hands-free: on-device wake word + spoken stop ──────────────────────────
 let wakeActive = false
 async function setHandsFree(on: boolean) {
+  if (process.env.ASSISSBOT_E2E) return null
   try {
     if (on) { const r = await call<{ culture: string }>('wakeStart', {}, 20_000); wakeActive = true; return r }
     await call('wakeStop'); wakeActive = false
@@ -200,7 +272,6 @@ async function setHandsFree(on: boolean) {
 
 helperEvents.on('wake', () => {
   if (!getSettings().handsFree) return
-  // Listen without needing the window: the renderer runs even when hidden.
   main?.webContents.send('voice:trigger', { source: 'wake' })
   if (!(main?.isVisible() && main.isFocused())) companion?.showInactive()
 })
@@ -215,16 +286,15 @@ helperEvents.on('restarted', () => {
 })
 
 helperEvents.on('notification', (n: { app?: string; text?: string }) => {
-  const app = String(n.app ?? 'An app').slice(0, 60)
+  const appName = String(n.app ?? 'An app').slice(0, 60)
   const raw = String(n.text ?? '')
-  // Banking / payment / password apps: announce the arrival only, never the content.
-  const priv = isPrivate(app.toLowerCase().replace(/\s+/g, ''), app) || /bank|upi|pay|wallet|password|otp/i.test(app)
+  const priv = isPrivate(appName.toLowerCase().replace(/\s+/g, ''), appName) || /bank|upi|pay|wallet|password|otp/i.test(appName)
   const text = priv ? '' : redact(raw, { force: /otp|code|pin|verif/i.test(raw) }).slice(0, 300)
-  notifications.add({ app, text, at: Date.now(), private: priv })
+  notifications.add({ app: appName, text, at: Date.now(), private: priv })
+  logs.add('system', 'info', `Notification from ${appName}`)
   const st = getSettings()
   if (st.mode === 'accessibility' && st.readNotifications && !agent.busy) {
-    // Spoken with the on-device Windows voice only — notification text never goes to cloud TTS.
-    broadcast('narration', { text: priv || !text ? `Notification from ${app}.` : `Notification from ${app}: ${text}`, important: false, local: true })
+    broadcast('narration', { text: priv || !text ? `Notification from ${appName}.` : `Notification from ${appName}: ${text}`, important: false, local: true })
   }
 })
 
@@ -233,10 +303,12 @@ function registerIpc() {
   ipcMain.handle('agent:send', (_e, text: string) => { void agent.run(String(text).slice(0, 4000), emit) })
   ipcMain.handle('agent:approve', (_e, sig: string) => {
     activity.add({ kind: 'confirmation', summary: 'You approved the pending action.', outcome: 'approved' })
+    logs.add('policy', 'ok', 'User approved pending action')
     void agent.run('Yes, I confirm. Go ahead with exactly that.', emit, new Set([String(sig)]))
   })
   ipcMain.handle('agent:deny', () => {
     activity.add({ kind: 'confirmation', summary: 'You declined the pending action.', outcome: 'denied' })
+    logs.add('policy', 'warn', 'User declined pending action')
     void agent.run("No, don't do that.", emit)
   })
   ipcMain.handle('agent:stop', () => agent.stop())
@@ -249,15 +321,32 @@ function registerIpc() {
     if (patch.hotkey && patch.hotkey !== before) registerHotkey()
     if (typeof patch.handsFree === 'boolean') void setHandsFree(patch.handsFree)
     if (typeof patch.startAtLogin === 'boolean' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: patch.startAtLogin, args: ['--hidden'] })
+    if (typeof patch.dockPinned === 'boolean' && main) main.setAlwaysOnTop(patch.dockPinned)
+    if (typeof patch.dockCompact === 'boolean' && main) main.setBounds(rightDockBounds(patch.dockCompact))
     if (patch.theme) {
-      try { main?.setTitleBarOverlay({ ...overlayColors(patch.theme), height: 40 }) } catch { /* unsupported platform */ }
+      if (!isMac) { try { main?.setTitleBarOverlay({ ...overlayColors(patch.theme), height: 40 }) } catch { /* ignore */ } }
       broadcast('settings:changed', settingsView())
     }
     return settingsView()
   })
-  ipcMain.handle('settings:setSecret', (_e, name: 'freeLlmKey' | 'sarvamKey', value: string) => {
+  ipcMain.handle('settings:setSecret', (_e, name: SecretName, value: string) => {
     setSecret(name, String(value))
     return settingsView()
+  })
+
+  ipcMain.handle('window:setCompact', (_e, compact: boolean) => {
+    const view = updateSettings({ dockCompact: !!compact })
+    if (main) main.setBounds(rightDockBounds(view.dockCompact))
+    return settingsView()
+  })
+  ipcMain.handle('window:setPinned', (_e, pinned: boolean) => {
+    const view = updateSettings({ dockPinned: !!pinned })
+    if (main) main.setAlwaysOnTop(view.dockPinned)
+    return settingsView()
+  })
+  ipcMain.handle('window:dockRight', () => {
+    if (main) main.setBounds(rightDockBounds(getSettings().dockCompact))
+    return true
   })
 
   ipcMain.handle('provider:test', async (_e, provider: 'freellm' | 'sarvam'): Promise<TestResult> => {
@@ -311,6 +400,90 @@ function registerIpc() {
   ipcMain.handle('activity:clear', () => activity.clear())
   activity.on('entry', (e) => broadcast('activity:entry', e))
 
+  // ── Live Logs ────────────────────────────────────────────────────────────
+  ipcMain.handle('logs:list', () => logs.recent())
+  ipcMain.handle('logs:clear', () => { logs.clear(); return true })
+  logs.on('log', (entry) => broadcast('logs:entry', entry))
+
+  // ── Planner ──────────────────────────────────────────────────────────────
+  ipcMain.handle('planner:list', () => personal.listTasks())
+  ipcMain.handle('planner:add', (_e, input: { title: string; description?: string; status?: PlannerTask['status']; dueAt?: number; tags?: string[] }) => {
+    const t = personal.addTask(input)
+    if (t.dueAt && t.dueAt > Date.now()) {
+      const leadMs = (getSettings().reminderLeadMinutes ?? 10) * 60_000
+      const remindAt = Math.max(Date.now() + 2000, t.dueAt - leadMs)
+      reminders.add(`Task due: ${t.title}`, remindAt)
+    }
+    logs.add('agent', 'ok', `Planner task added: ${t.title}`)
+    return t
+  })
+  ipcMain.handle('planner:update', (_e, id: string, patch: Partial<PlannerTask>) => personal.updateTask(String(id), patch))
+  ipcMain.handle('planner:delete', (_e, id: string) => personal.deleteTask(String(id)))
+
+  // ── Reminders ────────────────────────────────────────────────────────────
+  ipcMain.handle('reminders:list', () => reminders.list())
+  ipcMain.handle('reminders:add', (_e, text: string, at: number) => {
+    const r = reminders.add(String(text), Number(at))
+    logs.add('reminder', 'info', `Scheduled reminder for ${new Date(r.at).toLocaleTimeString()}`, r.text)
+    return r
+  })
+  ipcMain.handle('reminders:cancel', (_e, id: string) => reminders.cancel(String(id)))
+
+  // ── Calendar & Google Integration ────────────────────────────────────────
+  ipcMain.handle('calendar:list', () => personal.listEvents())
+  ipcMain.handle('calendar:addLocal', async (_e, input: { title: string; startAt: number; endAt?: number; location?: string; meetingLink?: string; description?: string }) => {
+    if (getSettings().googleConnected) {
+      try {
+        return await createGoogleCalendarEvent(input)
+      } catch (err) {
+        logs.add('calendar', 'warn', 'Google Calendar create failed, saved locally', (err as Error).message)
+      }
+    }
+    const ev = personal.addLocalEvent(input)
+    logs.add('calendar', 'ok', `Scheduled meeting: ${ev.title}`)
+    return ev
+  })
+  ipcMain.handle('calendar:delete', (_e, id: string) => personal.deleteEvent(String(id)))
+  ipcMain.handle('calendar:sync', async () => {
+    const st = getSettings()
+    if (st.googleConnected) await syncGoogleCalendar()
+    if (st.calendarIcsUrl) await syncIcsCalendar()
+    return personal.listEvents()
+  })
+  ipcMain.handle('google:connect', async () => {
+    const r = await connectGoogle()
+    broadcast('settings:changed', settingsView())
+    if (r.ok) await syncGoogleCalendar().catch(() => undefined)
+    return r
+  })
+  ipcMain.handle('google:disconnect', () => {
+    disconnectGoogle()
+    broadcast('settings:changed', settingsView())
+    return settingsView()
+  })
+
+  // ── Mail ─────────────────────────────────────────────────────────────────
+  ipcMain.handle('mail:list', () => personal.listMail())
+  ipcMain.handle('mail:sync', async () => syncMail(15))
+  ipcMain.handle('mail:send', async (_e, to: string, subject: string, body: string) => {
+    await sendEmailDirect(String(to), String(subject), String(body))
+    return true
+  })
+  ipcMain.handle('mail:addExtracted', (_e, kind: 'task' | 'meeting', payload: { title: string; at?: number; meetingLink?: string }) => {
+    if (kind === 'task') {
+      return personal.addTask({ title: payload.title, dueAt: payload.at, tags: ['Mail'], source: 'mail' })
+    }
+    return personal.addLocalEvent({ title: payload.title, startAt: payload.at ?? Date.now() + 3600_000, meetingLink: payload.meetingLink })
+  })
+
+  // ── Personal Vault ───────────────────────────────────────────────────────
+  ipcMain.handle('vault:root', () => vaultRoot())
+  ipcMain.handle('vault:list', (_e, relDir = '') => vaultList(String(relDir)))
+  ipcMain.handle('vault:createFolder', (_e, relPath: string) => vaultCreateFolder(String(relPath)))
+  ipcMain.handle('vault:read', (_e, relPath: string) => vaultRead(String(relPath)))
+  ipcMain.handle('vault:write', (_e, relPath: string, content: string) => vaultWrite(String(relPath), String(content)))
+  ipcMain.handle('vault:delete', (_e, relPath: string) => vaultDelete(String(relPath)))
+
   // ── Voice ────────────────────────────────────────────────────────────────
   ipcMain.handle('voice:transcribe', async (_e, pcm: ArrayBuffer, rate: number) => {
     const st = getSettings()
@@ -327,7 +500,7 @@ function registerIpc() {
     try {
       const lang = getSettings().voiceLanguage
       const r = await call<{ text: string; culture: string }>('dictate', { culture: lang === 'auto' ? 'en-US' : lang, timeoutMs: 9000 }, 15000)
-      return { ok: true, text: r.text, language: r.culture, engine: 'Windows offline speech' }
+      return { ok: true, text: r.text, language: r.culture, engine: isMac ? 'macOS speech' : 'Windows offline speech' }
     } catch (e) {
       return { ok: false, reason: (e as Error).message }
     }
@@ -340,7 +513,6 @@ function registerIpc() {
   })
 
   ipcMain.handle('app:status', async () => ({ helper: await ping(), platform: process.platform, version: app.getVersion(), wake: wakeActive }))
-  // Renderer reports listening/speaking so the companion pill can show it while the window is hidden.
   ipcMain.handle('voice:state', (_e, state: string) => {
     for (const w of [companion]) if (w && !w.isDestroyed()) w.webContents.send('voice:state', state)
     if (state === 'listening' && !(main?.isVisible() && main.isFocused())) companion?.showInactive()
@@ -359,17 +531,20 @@ else {
     registerIpc()
     createMain()
     createCompanion()
-    createTray()
+    if (!process.env.ASSISSBOT_E2E) createTray()
     registerHotkey()
-    reminders.restore()
+    startCalendarScheduler()
     startNarrationLoop()
+    logs.add('system', 'ok', `Assissbot started on ${process.platform}`, `userData: ${app.getPath('userData')}`)
     if (getSettings().handsFree) void setHandsFree(true)
-    void call('notificationsStart').catch(() => undefined)
-    if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: getSettings().startAtLogin, args: ['--hidden'] })
+    if (!process.env.ASSISSBOT_E2E) void call('notificationsStart').catch(() => undefined)
+    if (app.isPackaged && !process.env.ASSISSBOT_E2E) {
+      app.setLoginItemSettings({ openAtLogin: getSettings().startAtLogin, args: ['--hidden'] })
+    }
   })
   app.on('before-quit', () => { quitting = true })
   app.on('will-quit', () => { globalShortcut.unregisterAll(); stopHelper() })
-  app.on('window-all-closed', () => { /* stay in tray */ })
+  app.on('window-all-closed', () => { if (process.env.ASSISSBOT_E2E) app.quit() })
 }
 
 export { ProviderError }

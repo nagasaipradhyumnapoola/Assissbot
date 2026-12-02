@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { ScreenElement, ScreenObservation } from '@shared/types'
 import { diff, narrate, parseMoney } from '../src/main/core/delta'
-import { authorize, classify, signature } from '../src/main/core/policy'
+import { authorize, classify, normalizeKeys, signature } from '../src/main/core/policy'
 import { match, workflowName } from '../src/main/core/router'
 import { describeStep, replayPrompt, stepsNeedingOk } from '../src/main/core/teach'
 import { isPrivate, isSensitive, redact } from '../src/main/core/sensitive'
+import { extractFromEmail, parseIcsEvents } from '../src/main/core/parsers'
 
 const el = (key: string, label: string, extra: Partial<ScreenElement> = {}): ScreenElement => ({
   key, runtimeId: key, role: 'text', label, value: '', bounds: [0, 0, 10, 10], enabled: true, focused: false,
@@ -256,5 +257,50 @@ describe('Teach Once', () => {
     expect(describeStep(wf.steps[2])).toBe('In brave, type “on my way” into “Message”')
     expect(replayPrompt(wf)).toContain('"control": "Send"')
     expect(replayPrompt(wf)).toContain('<recorded_steps>')
+  })
+})
+
+describe('Personal parsers & cross-platform policy', () => {
+  it('parses RFC 5545 .ics calendar events including folded lines and meeting links', () => {
+    const ics = [
+      'BEGIN:VCALENDAR',
+      'BEGIN:VEVENT',
+      'UID:evt-1',
+      'SUMMARY:Quarterly Product',
+      ' Sync',
+      'DTSTART:20261205T100000Z',
+      'DTEND:20261205T110000Z',
+      'LOCATION:https://meet.google.com/abc-defg-hij',
+      'END:VEVENT',
+      'END:VCALENDAR'
+    ].join('\r\n')
+    const events = parseIcsEvents(ics)
+    expect(events).toHaveLength(1)
+    expect(events[0].title).toBe('Quarterly ProductSync')
+    expect(events[0].meetingLink).toBe('https://meet.google.com/abc-defg-hij')
+    expect(events[0].startAt).toBe(Date.UTC(2026, 11, 5, 10, 0, 0))
+  })
+
+  it('extracts upcoming meetings and action tasks from emails', () => {
+    const res = extractFromEmail({
+      subject: 'Design review meeting tomorrow at 3:30 PM',
+      body: 'Join at https://meet.google.com/xyz-abcd-efg\nPlease submit the revised mockups before noon.',
+      date: new Date('2026-12-02T09:00:00Z').getTime()
+    })
+    expect(res.extractedMeetings).toHaveLength(1)
+    expect(res.extractedMeetings[0].meetingLink).toBe('https://meet.google.com/xyz-abcd-efg')
+    expect(res.extractedTasks.some((t) => /submit the revised mockups/i.test(t.title))).toBe(true)
+  })
+
+  it('gates external mail sending and calendar creation while supporting macOS Command keys', () => {
+    expect(classify('mail', { action: 'send', to: 'a@b.com', subject: 'Hi' })).toBe('consequential')
+    expect(classify('mail', { action: 'draft', to: 'a@b.com' })).toBe('reversible')
+    expect(classify('calendar', { action: 'create_event', title: 'Sync' })).toBe('consequential')
+    expect(classify('calendar', { action: 'upcoming' })).toBe('safe')
+    expect(classify('planner', { action: 'add', title: 'Read docs' })).toBe('reversible')
+    expect(normalizeKeys('Command+C')).toBe('cmd+c')
+    expect(classify('screen', { action: 'key', keys: 'Command+C' }, { process: 'safari' })).toBe('reversible')
+    expect(isSensitive('terminal', 'zsh')).toBe(true)
+    expect(isPrivate('keychain access', 'Passwords')).toBe(true)
   })
 })

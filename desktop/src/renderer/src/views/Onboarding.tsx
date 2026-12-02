@@ -10,6 +10,8 @@ import { cn } from '@/lib/utils'
 type Step = 'welcome' | 'mode' | 'language' | 'name' | 'provider'
 const ORDER: Step[] = ['welcome', 'mode', 'language', 'name', 'provider']
 
+const isMac = typeof navigator !== 'undefined' && /mac/i.test(navigator.platform)
+
 export function Onboarding({ settings, onDone, speak }: { settings: SettingsView; onDone: (s: SettingsView) => void; speak: (t: string) => void }) {
   const [step, setStep] = useState<Step>('welcome')
   const [mode, setMode] = useState(settings.mode)
@@ -42,7 +44,7 @@ export function Onboarding({ settings, onDone, speak }: { settings: SettingsView
 
   return (
     <div className="app-backdrop flex h-full flex-col">
-      <header className="drag flex h-10 shrink-0 items-center gap-2 border-b border-border/60 pl-4 pr-[144px]">
+      <header className={cn('drag flex h-10 shrink-0 items-center gap-2 border-b border-border/60', isMac ? 'pl-20 pr-4' : 'pl-4 pr-[144px]')}>
         <Mark size={14} />
         <span className="text-[13px] font-semibold tracking-[-0.01em]">Assissbot</span>
         <span className="text-border">·</span>

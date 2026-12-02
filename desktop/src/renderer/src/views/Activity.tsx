@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Download, Trash2, X } from 'lucide-react'
 import { Segmented } from '@/components/ui/segmented'
-import type { HistoryEntry } from '@shared/types'
+import type { HistoryEntry, LiveLogEntry } from '@shared/types'
 import { Button } from '@/components/ui/button'
 import { SectionLabel } from '@/components/ui/card'
 import { cn } from '@/lib/utils'
@@ -13,21 +13,71 @@ const OUTCOME_COLOR: Record<string, string> = {
 const KIND_LABEL: Record<HistoryEntry['kind'], string> = {
   request: 'You asked', action: 'Action', blocked: 'Blocked', confirmation: 'Confirmation', reply: 'Assissbot', error: 'Problem'
 }
+const LOG_TONE: Record<LiveLogEntry['level'], string> = {
+  info: 'text-muted',
+  ok: 'text-verified',
+  warn: 'text-awaiting',
+  error: 'text-failed'
+}
 
-/** Explainable action history: every request, action, check, block and approval — on this PC only. */
-export function Activity() {
-  const [tab, setTab] = useState<'activity' | 'learned' | 'memory'>('activity')
+/** Explainable action history + real-time multi-process logs — stored only on this PC. */
+export function Activity({ initialTab = 'logs' }: { initialTab?: 'logs' | 'activity' | 'learned' | 'memory' }) {
+  const [tab, setTab] = useState<'logs' | 'activity' | 'learned' | 'memory'>(initialTab)
   return (
-    <div className="h-full overflow-y-auto px-4 pb-6 pt-4">
-      <Segmented className="mb-5" value={tab} onChange={setTab} options={[['activity', 'Activity'], ['learned', 'Learned'], ['memory', 'Memory']]} />
-      {tab === 'activity' ? <ActivityList /> : tab === 'learned' ? <WorkflowList /> : <MemoryList />}
+    <div className="h-full overflow-y-auto px-5 py-4">
+      <Segmented
+        className="mb-5 max-w-[480px]"
+        value={tab}
+        onChange={setTab}
+        options={[['logs', 'Live Logs'], ['activity', 'Activity'], ['learned', 'Learned'], ['memory', 'Memory']]}
+      />
+      {tab === 'logs' ? <LiveLogsList /> : tab === 'activity' ? <ActivityList /> : tab === 'learned' ? <WorkflowList /> : <MemoryList />}
+    </div>
+  )
+}
+
+function LiveLogsList() {
+  const [items, setItems] = useState<LiveLogEntry[]>([])
+  useEffect(() => {
+    void window.assissbot.logs().then(setItems)
+    return window.assissbot.onLog((entry) => setItems((prev) => [...prev.slice(-299), entry]))
+  }, [])
+
+  return (
+    <div>
+      <div className="mb-4 flex items-end justify-between">
+        <div>
+          <h1 className="text-[20px] font-semibold tracking-[-0.03em]">Live Logs</h1>
+          <p className="text-[12px] text-faint">Real-time multi-process stream: native helper, policy gate, calendar, mail, and reminders.</p>
+        </div>
+        {items.length > 0 && (
+          <Button variant="ghost" size="sm" onClick={() => { void window.assissbot.clearLogs(); setItems([]) }}>
+            <Trash2 />Clear
+          </Button>
+        )}
+      </div>
+      {items.length === 0 ? (
+        <p className="mt-16 text-center text-[13px] text-faint">No runtime logs yet.</p>
+      ) : (
+        <div className="surface-highlight divide-y divide-border overflow-hidden rounded-[12px] border border-border bg-card font-mono text-[11.5px]">
+          {[...items].reverse().map((l) => (
+            <div key={l.id} className="flex items-start gap-3 px-3.5 py-2">
+              <span className="shrink-0 tabular-nums text-faint">{new Date(l.at).toLocaleTimeString()}</span>
+              <span className="w-16 shrink-0 uppercase text-muted">[{l.source}]</span>
+              <div className="min-w-0 flex-1">
+                <span className={cn('font-medium', LOG_TONE[l.level])}>{l.message}</span>
+                {l.detail && <div className="mt-0.5 break-all text-faint">{l.detail}</div>}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   )
 }
 
 type WorkflowView = { id: string; name: string; createdAt: number; steps: string[]; asks: number[] }
 
-/** Workflows taught once by demonstration — review each step, run, or delete. */
 function WorkflowList() {
   const [items, setItems] = useState<WorkflowView[]>([])
   const [open, setOpen] = useState<string | null>(null)
@@ -41,7 +91,7 @@ function WorkflowList() {
       </div>
       {items.length === 0 && <p className="mt-16 text-center text-[13px] text-faint">Nothing learned yet. Try “watch me as morning news”.</p>}
       {items.length > 0 && (
-        <div className="surface-highlight divide-y divide-border overflow-hidden rounded-[14px] border border-border bg-card">
+        <div className="surface-highlight divide-y divide-border overflow-hidden rounded-[12px] border border-border bg-card">
           {items.map((w) => (
             <div key={w.id} className="px-4 py-3">
               <div className="flex items-center gap-3">
@@ -73,7 +123,6 @@ function WorkflowList() {
   )
 }
 
-/** Everything Assissbot was explicitly asked to remember — inspect, delete, export. */
 function MemoryList() {
   const [items, setItems] = useState<{ key: string; value: string; at: number }[]>([])
   const [exported, setExported] = useState<string | null>(null)
@@ -93,7 +142,7 @@ function MemoryList() {
       {exported && <p className="mb-3 text-[12px] text-verified">Exported to {exported}</p>}
       {items.length === 0 && <p className="mt-16 text-center text-[13px] text-faint">Nothing saved. Say “remember that my bank is HDFC” — or anything you want kept.</p>}
       {items.length > 0 && (
-        <div className="surface-highlight divide-y divide-border overflow-hidden rounded-[14px] border border-border bg-card">
+        <div className="surface-highlight divide-y divide-border overflow-hidden rounded-[12px] border border-border bg-card">
           {items.map((m) => (
             <div key={m.key} className="flex items-start gap-3 px-4 py-3">
               <div className="min-w-0 flex-1">
@@ -147,7 +196,7 @@ function ActivityList() {
       {groups.map(([day, list]) => (
         <div key={day} className="mb-5">
           <SectionLabel>{day}</SectionLabel>
-          <div className="surface-highlight divide-y divide-border overflow-hidden rounded-[14px] border border-border bg-card">
+          <div className="surface-highlight divide-y divide-border overflow-hidden rounded-[12px] border border-border bg-card">
             {list.map((e) => (
               <button key={e.id} type="button" onClick={() => setOpen(open === e.id ? null : e.id)}
                 className="block w-full cursor-default px-4 py-3 text-left transition-colors hover:bg-raised">

@@ -41,20 +41,23 @@ const CONSEQUENTIAL_VERBS =
 const REVERSIBLE_KEYS = new Set([
   'tab', 'shift+tab', 'up', 'down', 'left', 'right', 'home', 'end', 'pageup', 'pagedown', 'esc', 'escape',
   'ctrl+c', 'ctrl+v', 'ctrl+x', 'ctrl+a', 'ctrl+z', 'ctrl+y', 'ctrl+f', 'ctrl+l', 'ctrl+t', 'ctrl+tab', 'ctrl+shift+tab',
+  'cmd+c', 'cmd+v', 'cmd+x', 'cmd+a', 'cmd+z', 'cmd+f', 'cmd+l', 'cmd+t', 'cmd+left', 'cmd+right', 'cmd+r',
   'alt+left', 'alt+right', 'f5', 'ctrl+r', 'ctrl+home', 'ctrl+end', 'backspace', 'f6', 'ctrl+k', 'ctrl+e'
 ])
 /** Apps where Enter / a newline just edits a document. */
 // Plain document editors only — no IDEs or tools with built-in terminals.
-const EDITORS = new Set(['notepad', 'notepad++', 'wordpad', 'winword', 'onenote'])
+const EDITORS = new Set(['notepad', 'notepad++', 'wordpad', 'winword', 'onenote', 'textedit', 'notes', 'pages'])
 /** Browser address bars, identified by the browser's own control class / id (not page content). */
 const ADDRESS_BAR = (ctx: ActionContext) =>
   isBrowser(ctx.process) && ctx.focusedInWeb === false &&
-  (ctx.focusedClass === 'OmniboxViewViews' || ctx.focusedAutomationId === 'urlbar-input')
-const MODIFIER_ORDER = ['ctrl', 'control', 'alt', 'shift', 'win']
+  (ctx.focusedClass === 'OmniboxViewViews' || ctx.focusedAutomationId === 'urlbar-input' || ctx.focusedClass === 'AXTextField')
+const MODIFIER_ORDER = ['ctrl', 'control', 'cmd', 'command', 'alt', 'shift', 'win']
 
 /** "Shift+Ctrl+L" → "ctrl+shift+l" so allowlist matching can't be dodged by ordering. */
 export function normalizeKeys(keys: string): string {
-  const parts = keys.toLowerCase().replace(/\s+/g, '').split('+').filter(Boolean).map((k) => (k === 'control' ? 'ctrl' : k === 'return' ? 'enter' : k))
+  const parts = keys.toLowerCase().replace(/\s+/g, '').split('+').filter(Boolean).map((k) =>
+    k === 'control' ? 'ctrl' : k === 'command' ? 'cmd' : k === 'return' ? 'enter' : k
+  )
   const mods = parts.filter((p) => MODIFIER_ORDER.includes(p)).sort((a, b) => MODIFIER_ORDER.indexOf(a) - MODIFIER_ORDER.indexOf(b))
   const rest = parts.filter((p) => !MODIFIER_ORDER.includes(p))
   return [...new Set(mods), ...rest].join('+')
@@ -144,6 +147,14 @@ export function classify(tool: string, input: Input, ctx: ActionContext = {}): A
       return ['recall', 'list'].includes(action) ? 'safe' : 'consequential'
     case 'files':
       return ['list', 'read'].includes(action) ? 'safe' : 'consequential'
+    case 'planner':
+      return ['list'].includes(action) ? 'safe' : action === 'delete' ? 'consequential' : 'reversible'
+    case 'calendar':
+      return ['upcoming', 'today', 'sync'].includes(action) ? 'safe' : 'consequential'
+    case 'mail':
+      if (action === 'send') return 'consequential'
+      if (action === 'draft') return 'reversible'
+      return ctx.allowNotificationContent ? 'safe' : 'consequential'
     default:
       return 'consequential' // unknown / future tools fail safe
   }
@@ -220,6 +231,10 @@ function reasonFor(tool: string, input: Input, ctx: ActionContext): string {
     return `This is inside ${ctx.process} — terminals, system settings, banking and password apps always need your OK.`
   if (ctx.replaying && tool !== 'screen' && tool !== 'open_app') return 'During a replay only the clicks and typing you demonstrated run on their own; anything else needs your OK.'
   if (tool === 'files') return 'Changing, sharing or deleting files needs your OK.'
+  if (tool === 'calendar') return 'Adding or modifying a calendar event needs your OK.'
+  if (tool === 'mail' && str(input.action) === 'send') return 'Sending an email externally always needs your confirmation.'
+  if (tool === 'mail') return 'Reading your emails and passing summaries to the AI needs your permission.'
+  if (tool === 'planner') return 'Deleting a planner task needs your OK.'
   if (tool === 'open_url') return 'This opens a site that is not on the everyday list. Check the full address before you agree.'
   if (tool === 'memory') return 'Saved memories are used in every future conversation, so you confirm exactly what is kept.'
   if (tool === 'look_at_screen') return 'This sends a picture of the window to the AI service to describe it.'

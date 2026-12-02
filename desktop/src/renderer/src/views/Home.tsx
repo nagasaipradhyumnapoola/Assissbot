@@ -1,6 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
-import { AppWindow, ArrowUp, BellRing, Check, CircleDashed, Eye, GraduationCap, Globe, History, LoaderCircle, Mic, ScanText, Square, TriangleAlert, X, type LucideIcon } from 'lucide-react'
-import type { AgentPhase, ChatMessage, PendingAuthorization } from '@shared/types'
+import {
+  AppWindow, ArrowUp, BellRing, CalendarDays, Check, CircleDashed, Eye, FolderOpen,
+  GraduationCap, History, LoaderCircle, Mail, Mic, ScanText, Square, TriangleAlert, X, type LucideIcon
+} from 'lucide-react'
+import type { AgentPhase, CalendarEvent, ChatMessage, PendingAuthorization, PlannerTask } from '@shared/types'
 import { Button } from '@/components/ui/button'
 import { Card, SectionLabel } from '@/components/ui/card'
 import { Orb, type OrbState } from '@/components/Orb'
@@ -26,15 +29,16 @@ interface Props {
   onApprove: () => void
   onDeny: () => void
   onDismissError: () => void
+  onJump: (tab: 'planner' | 'mail' | 'calendar' | 'vault') => void
 }
 
 const SUGGESTIONS: [LucideIcon, string, string][] = [
   [AppWindow, 'Apps', 'Open Notepad and write a shopping list'],
+  [CalendarDays, 'Calendar', 'What meetings do I have today?'],
+  [Mail, 'Mail', 'Check my inbox and extract tasks and meetings'],
   [Eye, 'Screen', "What's on my screen right now?"],
   [ScanText, 'Camera', 'Read this letter'],
-  [Globe, 'Web', 'Search the web for train tickets to Hyderabad'],
-  [GraduationCap, 'Teach', 'Watch me as morning news'],
-  [BellRing, 'Reminder', 'Remind me to submit my assignment at 5 pm']
+  [GraduationCap, 'Teach', 'Watch me as morning news']
 ]
 
 type Unfinished = { goal: string; steps: number; state: 'running' | 'paused'; updatedAt: number }
@@ -72,8 +76,10 @@ export function Home(p: Props) {
 
   return (
     <div className="flex h-full flex-col">
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
-        {p.messages.length === 0 ? <Hero userName={p.userName} handsFree={p.handsFree} hotkey={p.hotkey} onPick={p.onSend} /> : (
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+        {p.messages.length === 0 ? (
+          <Hero userName={p.userName} handsFree={p.handsFree} hotkey={p.hotkey} onPick={p.onSend} onJump={p.onJump} />
+        ) : (
           <div className="space-y-3" role="log" aria-label="Conversation">
             {p.messages.map((m) => <Row key={m.id} m={m} />)}
           </div>
@@ -82,7 +88,7 @@ export function Home(p: Props) {
       </div>
 
       {(status || problem) && (
-        <div className="enter mx-4 mb-2 flex items-center gap-2.5 rounded-[10px] border border-border bg-card px-3 py-2" role="status" aria-live="polite">
+        <div className="enter mx-5 mb-2 flex items-center gap-2.5 rounded-[10px] border border-border bg-card px-3 py-2" role="status" aria-live="polite">
           <span className="size-2 shrink-0 rounded-[2px]"
             style={{ background: problem ? 'var(--failed)' : p.pending ? 'var(--awaiting)' : 'var(--foreground)' }} />
           <span className={cn('min-w-0 flex-1 truncate text-[12.5px] font-medium', problem ? 'text-failed' : 'text-muted')}>{status ?? problem}</span>
@@ -96,19 +102,19 @@ export function Home(p: Props) {
         </div>
       )}
 
-      <div className="px-4 pb-3">
-        <div className="surface-highlight flex items-end gap-2 rounded-[14px] border border-border bg-card p-1.5 pl-3.5 transition-colors focus-within:border-foreground/60">
+      <div className="px-5 pb-4">
+        <div className="surface-highlight flex items-end gap-2 rounded-[12px] border border-border bg-card p-1.5 pl-3.5 transition-colors focus-within:border-foreground/60">
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); submit() } }}
             rows={1}
-            placeholder="Ask or tell Assissbot…"
+            placeholder="Ask Assissbot to operate apps, check mail/calendar, or plan tasks…"
             aria-label="Message to Assissbot"
             className="max-h-32 min-h-[38px] w-full resize-none bg-transparent py-1.5 text-[13.5px] leading-6 text-foreground outline-none placeholder:text-faint"
           />
           {input.trim() ? (
-            <Button size="icon" className="size-[38px] shrink-0 rounded-[10px]" onClick={submit} aria-label="Send">
+            <Button size="icon" className="size-[38px] shrink-0 rounded-[10px] bg-accent text-accent-foreground" onClick={submit} aria-label="Send">
               <ArrowUp className="size-4" />
             </Button>
           ) : (
@@ -126,19 +132,31 @@ export function Home(p: Props) {
   )
 }
 
-function Hero({ userName, handsFree, hotkey, onPick }: { userName: string; handsFree: boolean; hotkey: string; onPick: (t: string) => void }) {
+function Hero({ userName, handsFree, hotkey, onPick, onJump }: {
+  userName: string; handsFree: boolean; hotkey: string; onPick: (t: string) => void; onJump: (t: 'planner' | 'mail' | 'calendar' | 'vault') => void
+}) {
   const now = new Date()
   const [unfinished, setUnfinished] = useState<Unfinished | null>(null)
-  useEffect(() => { void window.assissbot.unfinishedTask().then(setUnfinished) }, [])
+  const [tasks, setTasks] = useState<PlannerTask[]>([])
+  const [events, setEvents] = useState<CalendarEvent[]>([])
+
+  useEffect(() => {
+    void window.assissbot.unfinishedTask().then(setUnfinished)
+    void window.assissbot.plannerList().then(setTasks)
+    void window.assissbot.calendarList().then(setEvents)
+  }, [])
+
   const keys = hotkey.replace(/Control/g, 'Ctrl').split('+').filter(Boolean)
   const h = now.getHours()
   const greet = h >= 5 && h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
   const dateLine = now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+  const nextMeetings = events.filter((e) => e.startAt >= Date.now() - 1800_000).slice(0, 3)
+  const activeTasks = tasks.filter((t) => t.status !== 'done').slice(0, 3)
 
   return (
     <div className="enter space-y-5">
-      <div className="pt-1">
-        <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-[0.08em] text-faint">
+      <div>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-medium uppercase tracking-[0.08em] text-faint">
           <span>{dateLine}</span>
           <span className="flex items-center gap-1.5 normal-case tracking-normal text-muted">
             {handsFree ? (
@@ -160,11 +178,11 @@ function Hero({ userName, handsFree, hotkey, onPick }: { userName: string; hands
           </span>
         </div>
 
-        <h1 className="mt-4 font-[family-name:var(--font-display)] text-[28px] font-semibold leading-[1.15] tracking-[-0.035em]">
+        <h1 className="mt-3 font-[family-name:var(--font-display)] text-[26px] font-semibold leading-[1.15] tracking-[-0.035em]">
           {greet}{userName ? `, ${userName}` : ''}.
         </h1>
-        <p className="mt-1.5 text-[14px] leading-6 text-muted">
-          Say what you need. I'll do it on this PC, check it worked, and tell you.
+        <p className="mt-1 text-[13.5px] leading-6 text-muted">
+          Right-side assistant workspace — operate apps, plan tasks, sync Google Calendar & Mail, and verify every step.
         </p>
       </div>
 
@@ -176,24 +194,76 @@ function Hero({ userName, handsFree, hotkey, onPick }: { userName: string; hands
           <div className="min-w-0 flex-1">
             <div className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-awaiting">Unfinished</div>
             <div className="truncate text-[13px] font-medium">{unfinished.goal}</div>
-            <div className="text-[11.5px] text-faint">{unfinished.steps ? `${unfinished.steps} step${unfinished.steps === 1 ? '' : 's'} done` : 'Not started'} · say “continue” or “forget it”</div>
           </div>
           <Button variant="ghost" size="sm" onClick={() => { setUnfinished(null); onPick('forget it') }}>Forget</Button>
           <Button size="sm" onClick={() => { setUnfinished(null); onPick('continue') }}>Continue</Button>
         </Card>
       )}
 
+      {/* Live personal glance: Upcoming Meetings + Active Tasks */}
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <div className="surface-highlight rounded-[12px] border border-border bg-card p-3.5">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.07em] text-faint">
+              <CalendarDays className="size-3.5 text-accent" />Upcoming Meetings
+            </span>
+            <button type="button" onClick={() => onJump('calendar')} className="text-[11px] text-muted hover:text-foreground">Open</button>
+          </div>
+          {nextMeetings.length === 0 ? (
+            <div className="text-[12px] text-faint">No upcoming meetings synced yet.</div>
+          ) : (
+            <div className="space-y-1.5">
+              {nextMeetings.map((ev) => (
+                <div key={ev.id} className="flex items-center justify-between gap-2 text-[12px]">
+                  <span className="truncate font-medium">{ev.title}</span>
+                  <span className="shrink-0 tabular-nums text-faint">{new Date(ev.startAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="surface-highlight rounded-[12px] border border-border bg-card p-3.5">
+          <div className="mb-2 flex items-center justify-between">
+            <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.07em] text-faint">
+              <BellRing className="size-3.5 text-awaiting" />Due & Active Tasks
+            </span>
+            <button type="button" onClick={() => onJump('planner')} className="text-[11px] text-muted hover:text-foreground">Board</button>
+          </div>
+          {activeTasks.length === 0 ? (
+            <div className="text-[12px] text-faint">Planner is clear. Add a task or sync mail.</div>
+          ) : (
+            <div className="space-y-1.5">
+              {activeTasks.map((t) => (
+                <div key={t.id} className="flex items-center justify-between gap-2 text-[12px]">
+                  <span className="truncate font-medium">{t.title}</span>
+                  <span className="shrink-0 rounded-[4px] border border-border bg-raised px-1.5 py-0.5 text-[10px] uppercase text-muted">{t.status.replace('_', ' ')}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </div>
+
+      {/* Quick jump bar */}
+      <div className="flex flex-wrap gap-2">
+        <Button variant="secondary" size="sm" onClick={() => onJump('planner')}><BellRing className="size-3.5" />Planner</Button>
+        <Button variant="secondary" size="sm" onClick={() => onJump('mail')}><Mail className="size-3.5" />Mail</Button>
+        <Button variant="secondary" size="sm" onClick={() => onJump('calendar')}><CalendarDays className="size-3.5" />Calendar</Button>
+        <Button variant="secondary" size="sm" onClick={() => onJump('vault')}><FolderOpen className="size-3.5" />Personal Vault</Button>
+      </div>
+
       <div>
         <SectionLabel>Try saying</SectionLabel>
-        <div className="surface-highlight grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-border bg-border">
+        <div className="surface-highlight grid grid-cols-2 gap-px overflow-hidden rounded-[12px] border border-border bg-border sm:grid-cols-3">
           {SUGGESTIONS.map(([Icon, tag, text]) => (
             <button key={text} type="button" onClick={() => onPick(text)}
-              className="group flex min-h-[82px] cursor-default flex-col justify-between bg-card p-3.5 text-left transition-colors hover:bg-raised active:opacity-90">
+              className="group flex min-h-[78px] cursor-default flex-col justify-between bg-card p-3 text-left transition-colors hover:bg-raised active:opacity-90">
               <div className="flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-[0.08em] text-faint">
                 <Icon className="size-3.5 transition-colors group-hover:text-foreground" aria-hidden />
                 <span>{tag}</span>
               </div>
-              <div className="mt-2 text-[12.5px] leading-[1.35] text-foreground/90">“{text}”</div>
+              <div className="mt-1.5 text-[12px] leading-[1.35] text-foreground/90">“{text}”</div>
             </button>
           ))}
         </div>

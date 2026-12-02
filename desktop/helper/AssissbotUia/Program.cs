@@ -15,12 +15,31 @@ namespace Assissbot.Uia;
 internal static class Program
 {
     [STAThread]
-    private static int Main()
+    private static int Main(string[] args)
     {
         Console.InputEncoding = Encoding.UTF8;
         Console.OutputEncoding = new UTF8Encoding(false);
         var stdout = new StreamWriter(Console.OpenStandardOutput(), new UTF8Encoding(false)) { AutoFlush = true };
         Out = stdout;
+
+        var parentArg = args.FirstOrDefault(a => a.StartsWith("--parent-pid="));
+        if (parentArg != null && int.TryParse(parentArg["--parent-pid=".Length..], out var parentPid) && parentPid > 0)
+        {
+            var watcher = new Thread(() =>
+            {
+                try
+                {
+                    using var proc = Process.GetProcessById(parentPid);
+                    proc.WaitForExit();
+                }
+                catch { /* parent already exited */ }
+                Wake.Stop();
+                Teach.Stop();
+                Environment.Exit(0);
+            }) { IsBackground = true };
+            watcher.Start();
+        }
+
         Emit(stdout, new JsonObject { ["event"] = "ready", ["pid"] = Environment.ProcessId });
 
         string? line;
@@ -41,6 +60,9 @@ internal static class Program
                 Emit(stdout, new JsonObject { ["id"] = id, ["ok"] = false, ["error"] = ex.Message });
             }
         }
+        Wake.Stop();
+        Teach.Stop();
+        Environment.Exit(0);
         return 0;
     }
 

@@ -1,12 +1,11 @@
-// Settings + secrets. Secrets (provider keys) are encrypted with Electron safeStorage, which
-// uses Windows DPAPI bound to the signed-in user — the desktop equivalent of Android Keystore.
-// They are never logged, never placed in prompts, and only ever shown masked in the UI.
+// Settings + secrets. Secrets (provider keys, Google OAuth tokens, mail password) are encrypted
+// with Electron safeStorage (Windows DPAPI / macOS Keychain). Never logged or placed in prompts.
 import { app, safeStorage } from 'electron'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import type { Settings, SettingsView } from '@shared/types'
 
-type SecretName = 'freeLlmKey' | 'sarvamKey'
+export type SecretName = 'freeLlmKey' | 'sarvamKey' | 'googleClientSecret' | 'googleTokens' | 'mailPassword'
 
 const DEFAULTS: Settings = {
   provider: 'freellm',
@@ -31,7 +30,19 @@ const DEFAULTS: Settings = {
   userName: '',
   trustedName: '',
   trustedEmail: '',
-  onboarded: false
+  onboarded: false,
+  dockPinned: false,
+  dockCompact: false,
+  reminderLeadMinutes: 10,
+  calendarIcsUrl: '',
+  googleClientId: '',
+  googleConnected: false,
+  googleEmail: '',
+  imapHost: 'imap.gmail.com',
+  imapPort: 993,
+  smtpHost: 'smtp.gmail.com',
+  smtpPort: 465,
+  mailAddress: ''
 }
 
 const dir = () => {
@@ -49,7 +60,6 @@ export function getSettings(): Settings {
   if (cache) return cache
   try {
     cache = { ...DEFAULTS, ...JSON.parse(readFileSync(settingsFile(), 'utf8')) }
-    // 'auto' (the gateway's own router) is now the last link of the smart chain.
     if (cache!.freeLlmModel === 'auto') cache!.freeLlmModel = 'smart'
   } catch {
     cache = { ...DEFAULTS }
@@ -60,6 +70,7 @@ export function getSettings(): Settings {
 export function updateSettings(patch: Partial<Settings>): Settings {
   const next = { ...getSettings(), ...patch }
   if (typeof next.speechRate === 'number') next.speechRate = Math.min(2, Math.max(0.5, next.speechRate))
+  if (typeof next.reminderLeadMinutes === 'number') next.reminderLeadMinutes = Math.min(120, Math.max(0, next.reminderLeadMinutes))
   cache = next
   writeFileSync(settingsFile(), JSON.stringify(next, null, 2))
   return next
@@ -85,8 +96,13 @@ export function getSecret(name: SecretName): string {
 }
 
 export function setSecret(name: SecretName, value: string): void {
-  if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows secure storage is unavailable; the key was not saved.')
-  const secrets = { ...loadSecrets(), [name]: value.trim() }
+  const trimmed = value.trim()
+  if (trimmed && !safeStorage.isEncryptionAvailable()) {
+    throw new Error('OS secure storage is unavailable; the secret was not saved.')
+  }
+  const secrets = { ...loadSecrets() }
+  if (trimmed) secrets[name] = trimmed
+  else delete secrets[name]
   secretCache = secrets
   const enc: Record<string, string> = {}
   for (const [k, v] of Object.entries(secrets)) if (v) enc[k] = safeStorage.encryptString(v).toString('base64')
@@ -100,7 +116,13 @@ export function mask(secret: string): string {
 }
 
 export function settingsView(): SettingsView {
-  return { ...getSettings(), freeLlmKeyMasked: mask(getSecret('freeLlmKey')), sarvamKeyMasked: mask(getSecret('sarvamKey')) }
+  return {
+    ...getSettings(),
+    freeLlmKeyMasked: mask(getSecret('freeLlmKey')),
+    sarvamKeyMasked: mask(getSecret('sarvamKey')),
+    googleClientSecretMasked: mask(getSecret('googleClientSecret')),
+    mailPasswordMasked: mask(getSecret('mailPassword'))
+  }
 }
 
 /**

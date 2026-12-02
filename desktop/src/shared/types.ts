@@ -10,7 +10,7 @@ export type ElementRole =
 export interface ScreenElement {
   /** Stable identity across observations (automation id or runtime id). */
   key: string
-  /** UIA runtime id — used to re-find exactly this element when acting. */
+  /** UIA / AX runtime id — used to re-find exactly this element when acting. */
   runtimeId: string
   /** Native control class / automation id (set by the app's own code, not by page content). */
   className?: string
@@ -71,7 +71,7 @@ export interface PendingAuthorization {
   details: string
   reason: string
   signature: string
-  /** Two-digit code the user says to approve by voice ("confirm 47"). */
+  /** Three-digit code the user says to approve by voice ("confirm 472"). */
   code: string
 }
 
@@ -107,6 +107,93 @@ export interface HistoryEntry {
   app?: string
 }
 
+export type LogSource = 'agent' | 'helper' | 'policy' | 'calendar' | 'mail' | 'reminder' | 'system'
+export type LogLevel = 'info' | 'ok' | 'warn' | 'error'
+
+export interface LiveLogEntry {
+  id: string
+  at: number
+  source: LogSource
+  level: LogLevel
+  message: string
+  detail?: string
+}
+
+// ── Personal Workspace: Planner, Calendar, Mail, Vault, Reminders ───────────
+export type TaskStatus = 'todo' | 'in_progress' | 'done'
+
+export interface ChecklistItem {
+  text: string
+  done: boolean
+}
+
+export interface PlannerTask {
+  id: string
+  title: string
+  description: string
+  status: TaskStatus
+  dueAt?: number
+  tags: string[]
+  source: 'manual' | 'mail' | 'calendar' | 'agent'
+  checklist: ChecklistItem[]
+  reminderMinutes?: number
+  createdAt: number
+  updatedAt: number
+}
+
+export interface CalendarEvent {
+  id: string
+  title: string
+  startAt: number
+  endAt?: number
+  location?: string
+  meetingLink?: string
+  description?: string
+  source: 'google' | 'ics' | 'local'
+  remindedLead?: boolean
+  remindedStart?: boolean
+}
+
+export interface ExtractedMailTask {
+  title: string
+  dueAt?: number
+}
+
+export interface ExtractedMailMeeting {
+  title: string
+  startAt: number
+  meetingLink?: string
+}
+
+export interface MailMessage {
+  id: string
+  from: string
+  to?: string
+  subject: string
+  snippet: string
+  body?: string
+  date: number
+  source: 'google' | 'imap'
+  extractedTasks: ExtractedMailTask[]
+  extractedMeetings: ExtractedMailMeeting[]
+}
+
+export interface VaultEntry {
+  name: string
+  relPath: string
+  kind: 'folder' | 'file'
+  ext: string
+  size: number
+  updatedAt: number
+  source: 'Vault' | 'Agent' | 'Mail'
+}
+
+export interface ReminderItem {
+  id: string
+  text: string
+  at: number
+}
+
 // ── Settings ────────────────────────────────────────────────────────────────
 export type ProviderId = 'freellm' | 'sarvam'
 
@@ -124,29 +211,37 @@ export interface Settings {
   narration: 'essential' | 'balanced' | 'detailed' | 'complete'
   theme: 'dark' | 'light' | 'contrast'
   hotkey: string
-  /** Always-on, on-device wake word ("Hey Assissbot") + voice stop + automatic follow-up listening. */
   handsFree: boolean
-  /** Speak incoming notifications (Accessibility mode). */
   readNotifications: boolean
-  /** Send window pictures for description without asking each time. */
   allowScreenImages: boolean
-  /** Send camera photos of documents to the AI without asking (a spoken "read this" always counts as asking). */
   allowCameraImages: boolean
-  /** Let the AI read notification text without asking each time. */
   allowNotificationContent: boolean
-  /** Launch at Windows sign-in (hidden, listening) so it is always available. */
   startAtLogin: boolean
   userName: string
-  /** Trusted person for "get help": only ever set by the user in Settings, never by the AI. */
   trustedName: string
   trustedEmail: string
   onboarded: boolean
+  // Personal workspace & integrations
+  dockPinned: boolean
+  dockCompact: boolean
+  reminderLeadMinutes: number
+  calendarIcsUrl: string
+  googleClientId: string
+  googleConnected: boolean
+  googleEmail: string
+  imapHost: string
+  imapPort: number
+  smtpHost: string
+  smtpPort: number
+  mailAddress: string
 }
 
 /** Settings as the UI sees them: secrets only ever appear masked. */
 export interface SettingsView extends Settings {
   freeLlmKeyMasked: string
   sarvamKeyMasked: string
+  googleClientSecretMasked: string
+  mailPasswordMasked: string
 }
 
 export type TestResult = { ok: true; detail: string } | { ok: false; reason: string }

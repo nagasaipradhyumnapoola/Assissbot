@@ -1,9 +1,8 @@
 @import "tailwindcss";
 
 /*
- * Assissbot design tokens — shadcn-style CSS variables on a zinc scale.
- * Monochrome; colour is reserved for STATE (awaiting / verified / failed / stop).
- * Depth comes from hairline borders and subtle surface sheen. See DESIGN_SYSTEM.md.
+ * Assissbot design tokens — obsidian zinc scale inspired by modern dark workspaces.
+ * Monochrome base + violet workspace accent + semantic state colors (awaiting/verified/failed/stop).
  */
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -17,6 +16,8 @@
   --border: #e4e4e7;
   --primary: #09090b;
   --primary-foreground: #fafafa;
+  --accent: #7c3aed;
+  --accent-foreground: #ffffff;
   --awaiting: #b45309;
   --verified: #047857;
   --failed: #b91c1c;
@@ -24,25 +25,25 @@
   --sheen: rgba(9, 9, 11, 0.03);
   --highlight: rgba(255, 255, 255, 0.7);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
-  --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
-  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .dark {
-  --background: #050506;
+  --background: #09090b;
   --foreground: #fafafa;
-  --card: #0c0c0e;
-  --card-raised: #151518;
+  --card: #101014;
+  --card-raised: #17171c;
   --muted: #a1a1aa;
   --faint: #71717a;
-  --border: #222227;
+  --border: #23232a;
   --primary: #fafafa;
   --primary-foreground: #09090b;
+  --accent: #8b5cf6;
+  --accent-foreground: #ffffff;
   --awaiting: #ffb020;
   --verified: #34d399;
   --failed: #f87171;
   --stop: #ff453a;
-  --sheen: rgba(255, 255, 255, 0.045);
+  --sheen: rgba(139, 92, 246, 0.06);
   --highlight: rgba(255, 255, 255, 0.05);
 }
 
@@ -56,6 +57,8 @@
   --border: #ffffff;
   --primary: #ffffff;
   --primary-foreground: #000000;
+  --accent: #ffffff;
+  --accent-foreground: #000000;
   --awaiting: #ffd60a;
   --verified: #30d158;
   --failed: #ff6961;
@@ -74,6 +77,8 @@
   --color-border: var(--border);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
   --color-awaiting: var(--awaiting);
   --color-verified: var(--verified);
   --color-failed: var(--failed);
@@ -81,7 +86,7 @@
   --font-sans: "Segoe UI Variable Text", "Segoe UI", "Nirmala UI", system-ui, sans-serif;
   --font-display: "Segoe UI Variable Display", "Segoe UI", "Nirmala UI", system-ui, sans-serif;
   --radius-lg: 10px;
-  --radius-xl: 14px;
+  --radius-xl: 12px;
   --radius-2xl: 14px;
 }
 
@@ -99,27 +104,24 @@ body {
 input, textarea { user-select: text; }
 .selectable { user-select: text; }
 
-/* Subtle ambient top sheen on the main window shell (disabled in high-contrast). */
 .app-backdrop {
-  background-image: radial-gradient(85% 42% at 50% 0%, var(--sheen), transparent 70%);
+  background-image: radial-gradient(80% 35% at 50% 0%, var(--sheen), transparent 70%);
 }
 
-/* Crisp top hairline highlight for cards and docked bars. */
 .surface-highlight {
   box-shadow: inset 0 1px 0 var(--highlight);
 }
 
-/* Window drag regions (frameless window). */
 .drag { -webkit-app-region: drag; }
 .no-drag { -webkit-app-region: no-drag; }
 
-/* Press feedback: the interface confirms it heard the click. */
-.pressable { transition: transform 160ms var(--ease-out), opacity 160ms var(--ease-out), background-color 160ms var(--ease-out), border-color 160ms var(--ease-out); }
+.pressable {
+  transition: transform 150ms var(--ease-out), opacity 150ms var(--ease-out), background-color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+}
 .pressable:active { transform: scale(0.97); }
 
-/* Entrance from 0.96 + fade (never from nothing). */
-@keyframes enter { from { opacity: 0; transform: scale(0.97) translateY(4px); } }
-.enter { animation: enter 220ms var(--ease-out) both; }
+@keyframes enter { from { opacity: 0; transform: scale(0.98) translateY(3px); } }
+.enter { animation: enter 200ms var(--ease-out) both; }
 
 @keyframes spin-linear { to { transform: rotate(360deg); } }
 
@@ -129,12 +131,11 @@ input, textarea { user-select: text; }
 }
 .pulse-bar { animation: pulse-bar 1.4s ease-in-out infinite; }
 
-/* Thin, quiet scrollbars. */
-::-webkit-scrollbar { width: 8px; height: 8px; }
-::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; border: 2px solid var(--background); }
+::-webkit-scrollbar { width: 7px; height: 7px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 
-:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; border-radius: 8px; }
+:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; border-radius: 6px; }
 
 @media (prefers-reduced-motion: reduce) {
   .enter, .pulse-bar { animation: none; }

@@ -27,3 +27,4 @@ desktop/resources/helper/
 desktop/dist/
 !desktop/build/
 !desktop/build/icon.ico
+!desktop/build/entitlements.mac.plist

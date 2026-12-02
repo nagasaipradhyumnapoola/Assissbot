@@ -30,4 +30,21 @@ nsis:
   uninstallDisplayName: Assissbot
   installerIcon: build/icon.ico
   uninstallerIcon: build/icon.ico
+mac:
+  category: public.app-category.productivity
+  icon: resources/icon.png
+  hardenedRuntime: true
+  gatekeeperAssess: false
+  entitlements: build/entitlements.mac.plist
+  entitlementsInherit: build/entitlements.mac.plist
+  extendInfo:
+    NSMicrophoneUsageDescription: Assissbot uses your microphone for hands-free voice commands and dictation.
+    NSCameraUsageDescription: Assissbot uses your camera when you ask it to read printed documents.
+    NSSpeechRecognitionUsageDescription: Assissbot uses on-device speech recognition for voice control.
+  target:
+    - target: dmg
+      arch: [arm64, x64]
+    - target: zip
+      arch: [arm64, x64]
+  artifactName: Assissbot-${version}-mac-${arch}.${ext}
 npmRebuild: false

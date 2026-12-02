@@ -1,12 +1,12 @@
 // Single source of truth for app categories that change how Assissbot observes and acts on
 // Windows. Shared by perception (what is captured) and the policy (what needs consent).
 
-const BROWSERS = new Set(['chrome', 'msedge', 'brave', 'firefox', 'opera', 'vivaldi', 'arc', 'iexplore', 'thorium'])
+const BROWSERS = new Set(['chrome', 'msedge', 'brave', 'firefox', 'opera', 'vivaldi', 'arc', 'iexplore', 'thorium', 'safari', 'google chrome', 'microsoft edge', 'brave browser'])
 
 /** Content is never captured or sent to an AI provider. */
 const PRIVATE_PROCESSES = new Set([
   'keepass', 'keepassxc', '1password', 'bitwarden', 'dashlane', 'lastpass', 'enpass', 'roboform', 'nordpass',
-  'credentialuibroker', 'consent', 'lsass'
+  'credentialuibroker', 'consent', 'lsass', 'keychain access', 'passwords'
 ])
 const PRIVATE_TITLES =
   /\b(net ?banking|internet banking|online banking|bank|upi|paytm|phonepe|google pay|gpay|razorpay|paypal|billdesk|ccavenue|payu|cred|wallet|demat|zerodha|groww|upstox|password manager|vault)\b/i
@@ -15,15 +15,15 @@ const PRIVATE_TITLES =
 const SYSTEM_PROCESSES = new Set([
   // Shells & terminals: typing here is arbitrary code execution.
   'cmd', 'powershell', 'pwsh', 'windowsterminal', 'wt', 'conhost', 'wsl', 'bash', 'mintty', 'alacritty', 'wezterm-gui',
-  'openconsole',
+  'openconsole', 'terminal', 'iterm2', 'iterm', 'warp', 'kitty',
   // System configuration & security.
-  'systemsettings', 'regedit', 'mmc', 'taskmgr', 'control', 'msconfig', 'secpol', 'gpedit', 'services', 'compmgmt',
-  'devmgmt', 'sechealthui', 'msiexec', 'setup', 'installer', 'diskmgmt', 'certmgr', 'userAccountControlSettings'
+  'systemsettings', 'system settings', 'system preferences', 'regedit', 'mmc', 'taskmgr', 'activity monitor', 'control', 'msconfig', 'secpol', 'gpedit', 'services', 'compmgmt',
+  'devmgmt', 'sechealthui', 'msiexec', 'setup', 'installer', 'diskmgmt', 'disk utility', 'certmgr', 'userAccountControlSettings'
 ].map((s) => s.toLowerCase()))
 
 const MESSAGING_PROCESSES = new Set([
   'whatsapp', 'whatsapp.root', 'telegram', 'ms-teams', 'teams', 'slack', 'discord', 'signal', 'outlook', 'olk',
-  'thunderbird', 'skype', 'zoom', 'hxoutlook'
+  'thunderbird', 'skype', 'zoom', 'hxoutlook', 'mail', 'messages'
 ])
 const MESSAGING_TITLES = /\b(whatsapp|gmail|inbox|outlook|messenger|telegram|slack|discord|teams|linkedin|instagram|twitter|x\.com|compose|new message)\b/i
 

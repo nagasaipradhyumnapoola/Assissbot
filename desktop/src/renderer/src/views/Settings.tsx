@@ -25,6 +25,14 @@ export function Settings({ settings, onChange }: { settings: SettingsView; onCha
   const [freeTest, setFreeTest] = useState<Test>({ state: 'idle' })
   const [sarvamTest, setSarvamTest] = useState<Test>({ state: 'idle' })
   const [helper, setHelper] = useState<boolean | null>(null)
+  const [icsUrl, setIcsUrl] = useState(s.calendarIcsUrl)
+  const [gClientId, setGClientId] = useState(s.googleClientId)
+  const [gSecret, setGSecret] = useState('')
+  const [gStatus, setGStatus] = useState<string | null>(null)
+  const [mailAddr, setMailAddr] = useState(s.mailAddress)
+  const [mailPass, setMailPass] = useState('')
+  const [imapHost, setImapHost] = useState(s.imapHost)
+  const [smtpHost, setSmtpHost] = useState(s.smtpHost)
 
   useEffect(() => { void window.assissbot.status().then((x) => setHelper(x.helper)) }, [])
 
@@ -53,25 +61,104 @@ export function Settings({ settings, onChange }: { settings: SettingsView; onCha
     setSarvamTest({ state: 'done', ...(await window.assissbot.testProvider('sarvam')) })
   }
 
+  const saveGoogle = async () => {
+    let next = await window.assissbot.updateSettings({ googleClientId: gClientId.trim(), calendarIcsUrl: icsUrl.trim() })
+    if (gSecret.trim()) next = await window.assissbot.setSecret('googleClientSecret', gSecret)
+    setGSecret('')
+    onChange(next)
+    if (icsUrl.trim()) await window.assissbot.calendarSync().catch(() => undefined)
+    setGStatus('Calendar settings saved.')
+  }
+
+  const connectGoogle = async () => {
+    await saveGoogle()
+    setGStatus('Waiting for browser sign-in…')
+    const r = await window.assissbot.googleConnect()
+    setGStatus(r.ok ? `Connected ${r.email ?? 'Google account'}` : (r.error ?? 'Connection failed'))
+    onChange(await window.assissbot.getSettings())
+  }
+
+  const saveMail = async () => {
+    let next = await window.assissbot.updateSettings({
+      mailAddress: mailAddr.trim(),
+      imapHost: imapHost.trim() || 'imap.gmail.com',
+      smtpHost: smtpHost.trim() || 'smtp.gmail.com'
+    })
+    if (mailPass.trim()) next = await window.assissbot.setSecret('mailPassword', mailPass)
+    setMailPass('')
+    onChange(next)
+  }
+
   return (
-    <div className="h-full overflow-y-auto px-4 pb-6 pt-4">
+    <div className="h-full overflow-y-auto px-5 py-4">
       <h1 className="mb-5 text-[20px] font-semibold tracking-[-0.03em]">Settings</h1>
 
       <section className="mb-5">
-        <SectionLabel>Experience</SectionLabel>
+        <SectionLabel>Experience & Right Dock</SectionLabel>
         <Card className="divide-y divide-border p-0">
           <div className="p-4">
             <div className="text-[13.5px] font-medium">Mode</div>
             <p className="mb-2.5 text-[12px] text-faint">
               {s.mode === 'accessibility'
-                ? 'For using the PC without sight: Assissbot announces what changes on screen and everything works by voice.'
-                : 'Voice and typing, with visible progress for every task.'}
+                ? 'For using the computer without sight: Assissbot announces screen changes, reminders, and meetings aloud.'
+                : 'Voice and typing, with full Planner, Mail, Calendar, Vault, and live execution logs.'}
             </p>
             <Segmented value={s.mode} onChange={(v) => update({ mode: v })} options={[['normal', 'Normal'], ['accessibility', 'Accessibility']]} />
           </div>
           <div className="p-4">
             <div className="mb-2.5 text-[13.5px] font-medium">Appearance</div>
             <Segmented value={s.theme} onChange={(v) => update({ theme: v })} options={[['dark', 'Dark'], ['light', 'Light'], ['contrast', 'High contrast']]} />
+          </div>
+          <div className="space-y-3 p-4">
+            <Toggle title="Float always on top" sub="Keep the right-side Assissbot panel pinned above other windows." checked={s.dockPinned} onChange={(v) => update({ dockPinned: v })} />
+            <Toggle title="Compact right panel" sub="Use a narrower 460 px sidebar instead of the full 820 px workspace." checked={s.dockCompact} onChange={(v) => update({ dockCompact: v })} />
+            <div>
+              <div className="mb-1 text-[13.5px] font-medium">Meeting reminder lead time · {s.reminderLeadMinutes} min</div>
+              <Slider value={[s.reminderLeadMinutes]} min={0} max={60} step={5} onValueChange={([v]) => update({ reminderLeadMinutes: v })} />
+            </div>
+          </div>
+        </Card>
+      </section>
+
+      <section className="mb-5">
+        <SectionLabel>Google Calendar & Mail Integrations</SectionLabel>
+        <Card className="divide-y divide-border p-0">
+          <div className="space-y-3 p-4">
+            <div className="flex items-center justify-between">
+              <div>
+                <div className="text-[14px] font-semibold">Google Calendar & Gmail (OAuth)</div>
+                <div className="text-[12px] text-faint">
+                  {s.googleConnected ? `Connected: ${s.googleEmail || 'Google account'}` : 'Connect via Google OAuth Desktop Client ID, or use the iCal (.ics) feed below.'}
+                </div>
+              </div>
+              {s.googleConnected && (
+                <Button variant="secondary" size="sm" onClick={() => void window.assissbot.googleDisconnect().then(onChange)}>Disconnect</Button>
+              )}
+            </div>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <Field label="Google OAuth Client ID"><Input value={gClientId} onChange={(e) => setGClientId(e.target.value)} placeholder="xxxx.apps.googleusercontent.com" /></Field>
+              <Field label="Client Secret (if required)"><Input type="password" value={gSecret} onChange={(e) => setGSecret(e.target.value)} placeholder={s.googleClientSecretMasked || 'Optional for PKCE'} /></Field>
+            </div>
+            <Field label="Google Calendar Private iCal (.ics) URL" hint="Zero-OAuth option: paste your Google Calendar 'Secret address in iCal format' URL.">
+              <Input value={icsUrl} onChange={(e) => setIcsUrl(e.target.value)} placeholder="https://calendar.google.com/calendar/ical/.../basic.ics" />
+            </Field>
+            {gStatus && <p className="text-[12px] text-muted">{gStatus}</p>}
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={saveGoogle}>Save Calendar settings</Button>
+              <Button onClick={connectGoogle} className="bg-accent text-accent-foreground hover:opacity-90">Connect Google</Button>
+            </div>
+          </div>
+
+          <div className="space-y-3 p-4">
+            <div className="text-[14px] font-semibold">Direct Mail (IMAP / SMTP App Password)</div>
+            <p className="text-[12px] text-faint">Alternative to Gmail OAuth — works with Gmail App Passwords, Outlook, or any TLS IMAP/SMTP provider.</p>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+              <Field label="Email address"><Input type="email" value={mailAddr} onChange={(e) => setMailAddr(e.target.value)} placeholder="you@gmail.com" /></Field>
+              <Field label="App password"><Input type="password" value={mailPass} onChange={(e) => setMailPass(e.target.value)} placeholder={s.mailPasswordMasked || 'App password'} /></Field>
+              <Field label="IMAP host"><Input value={imapHost} onChange={(e) => setImapHost(e.target.value)} placeholder="imap.gmail.com" /></Field>
+              <Field label="SMTP host"><Input value={smtpHost} onChange={(e) => setSmtpHost(e.target.value)} placeholder="smtp.gmail.com" /></Field>
+            </div>
+            <Button variant="secondary" onClick={saveMail}>Save Mail credentials</Button>
           </div>
         </Card>
       </section>
@@ -81,7 +168,7 @@ export function Settings({ settings, onChange }: { settings: SettingsView; onCha
         <Card className="divide-y divide-border p-0">
           <div className="p-4">
             <div className="text-[13.5px] font-medium">Reasoning provider</div>
-            <p className="mb-2.5 text-[12px] text-faint">Switching never changes what Assissbot is allowed to do — the safety rules run on this PC.</p>
+            <p className="mb-2.5 text-[12px] text-faint">Switching never changes what Assissbot is allowed to do — the safety rules run on this device.</p>
             <Segmented value={s.provider} onChange={(v) => update({ provider: v })} options={[['freellm', 'FreeLLMAPI'], ['sarvam', 'Sarvam AI']]} />
           </div>
 
@@ -120,7 +207,7 @@ export function Settings({ settings, onChange }: { settings: SettingsView; onCha
               <Button variant="secondary" onClick={saveSarvam}>Save</Button>
               <Button onClick={testSarvam} disabled={sarvamTest.state === 'running'}>{sarvamTest.state === 'running' ? 'Testing…' : 'Test connection'}</Button>
             </div>
-            <p className="text-[11.5px] text-faint">Keys are encrypted with Windows (DPAPI) for your account and never sent to the AI as text.</p>
+            <p className="text-[11.5px] text-faint">Keys are encrypted with OS secure storage (DPAPI / Keychain) and never sent to the AI as text.</p>
           </div>
         </Card>
       </section>
@@ -130,8 +217,8 @@ export function Settings({ settings, onChange }: { settings: SettingsView; onCha
         <Card className="space-y-4">
           <div>
             <div className="text-[13.5px] font-medium">Speech engine</div>
-            <p className="mb-2.5 text-[12px] text-faint">Auto uses Sarvam when a key is set and online; otherwise Windows' own offline speech.</p>
-            <Segmented value={s.voiceEngine} onChange={(v) => update({ voiceEngine: v })} options={[['auto', 'Auto'], ['sarvam', 'Sarvam'], ['system', 'Windows offline']]} />
+            <p className="mb-2.5 text-[12px] text-faint">Auto uses Sarvam when a key is set and online; otherwise local system speech.</p>
+            <Segmented value={s.voiceEngine} onChange={(v) => update({ voiceEngine: v })} options={[['auto', 'Auto'], ['sarvam', 'Sarvam'], ['system', 'Offline']]} />
           </div>
           <div>
             <div className="mb-2 text-[13.5px] font-medium">Language</div>
@@ -150,9 +237,9 @@ export function Settings({ settings, onChange }: { settings: SettingsView; onCha
             <Slider value={[s.speechRate]} min={0.6} max={1.8} step={0.1} onValueChange={([v]) => update({ speechRate: v })} />
           </div>
           <div className="space-y-3 border-t border-border pt-3">
-            <Toggle title="Hands-free" sub={'Say “Hey Assissbot” any time, or “stop”. Detected on this PC — nothing is sent until you speak to it.'} checked={s.handsFree} onChange={(v) => update({ handsFree: v })} />
+            <Toggle title="Hands-free" sub={'Say “Hey Assissbot” any time, or “stop”. Detected locally.'} checked={s.handsFree} onChange={(v) => update({ handsFree: v })} />
             <Toggle title="Speak replies" sub="Read answers aloud" checked={s.speakReplies} onChange={(v) => update({ speakReplies: v })} />
-            <Toggle title="Start with Windows" sub="Opens hidden in the tray at sign-in, already listening." checked={s.startAtLogin} onChange={(v) => update({ startAtLogin: v })} />
+            <Toggle title="Start at sign-in" sub="Opens hidden in the tray at login, already listening." checked={s.startAtLogin} onChange={(v) => update({ startAtLogin: v })} />
           </div>
           <div className="border-t border-border pt-3">
             <Field label="Push-to-talk shortcut" hint="Works from any app. Pressing it while Assissbot is working stops it.">
@@ -163,73 +250,53 @@ export function Settings({ settings, onChange }: { settings: SettingsView; onCha
       </section>
 
       <section className="mb-5">
-        <SectionLabel>Autonomy</SectionLabel>
-        <Card className="space-y-2.5">
-          <Segmented value={s.autonomy} onChange={(v) => update({ autonomy: v })} options={[['guide', 'Guide'], ['assist', 'Assist'], ['delegate', 'Delegate']]} />
-          <p className="text-[13px] leading-5">
-            {s.autonomy === 'guide' ? 'Guide: Assissbot explains and reads the screen. Every action needs your OK.'
-              : s.autonomy === 'delegate' ? 'Delegate: Assissbot carries out supported tasks end to end within its limits.'
-                : 'Assist: Assissbot handles navigation and reversible steps, and involves you in decisions.'}
-          </p>
-          <p className="text-[12px] leading-5 text-faint">
-            At every level, sending, paying, ordering, deleting, and anything in terminals, system settings, banking or password apps waits for your explicit confirmation.
-          </p>
-        </Card>
-      </section>
-
-      <section className="mb-5">
-        <SectionLabel>Narration</SectionLabel>
-        <Card className="space-y-3">
-          <Segmented value={s.narration} onChange={(v) => update({ narration: v })}
-            options={[['essential', 'Essential'], ['balanced', 'Balanced'], ['detailed', 'Detailed'], ['complete', 'All']]} />
-          <p className="text-[12px] text-faint">Used in Accessibility mode. Nothing is hidden for good — say “what did you skip?” or “read everything”.</p>
-          <div className="border-t border-border pt-3">
-            <Toggle title="Read notifications aloud" sub="Banking and payment notifications are announced without their content. Codes are hidden." checked={s.readNotifications} onChange={(v) => update({ readNotifications: v })} />
+        <SectionLabel>Autonomy & Narration</SectionLabel>
+        <Card className="divide-y divide-border p-0">
+          <div className="space-y-2.5 p-4">
+            <Segmented value={s.autonomy} onChange={(v) => update({ autonomy: v })} options={[['guide', 'Guide'], ['assist', 'Assist'], ['delegate', 'Delegate']]} />
+            <p className="text-[12.5px] text-muted">
+              {s.autonomy === 'guide' ? 'Guide: Assissbot explains and reads the screen. Every action needs your OK.'
+                : s.autonomy === 'delegate' ? 'Delegate: Assissbot carries out supported tasks end to end within its limits.'
+                  : 'Assist: Assissbot handles navigation and reversible steps, and involves you in decisions.'}
+            </p>
+          </div>
+          <div className="space-y-2.5 p-4">
+            <Segmented value={s.narration} onChange={(v) => update({ narration: v })}
+              options={[['essential', 'Essential'], ['balanced', 'Balanced'], ['detailed', 'Detailed'], ['complete', 'All']]} />
+            <Toggle title="Read notifications aloud" sub="Banking and payment notifications are announced without their content." checked={s.readNotifications} onChange={(v) => update({ readNotifications: v })} />
           </div>
         </Card>
       </section>
 
       <section className="mb-5">
-        <SectionLabel>Trusted person</SectionLabel>
-        <Card className="space-y-3">
-          <p className="text-[12.5px] leading-5 text-muted">
-            Say “I need help” and Assissbot prepares an email to this person with what you were doing and where it got stuck.
-            You send it — and it never includes passwords, codes or banking details.
-          </p>
-          <div className="grid grid-cols-2 gap-3">
-            <Field label="Name">
-              <Input defaultValue={s.trustedName} placeholder="e.g. Priya" aria-label="Trusted person's name"
-                onBlur={(e) => update({ trustedName: e.target.value.trim().slice(0, 60) })} />
-            </Field>
-            <Field label="Email">
-              <Input type="email" defaultValue={s.trustedEmail} placeholder="name@example.com" aria-label="Trusted person's email"
-                onBlur={(e) => update({ trustedEmail: e.target.value.trim().slice(0, 120) })} />
-            </Field>
+        <SectionLabel>Trusted person & Privacy</SectionLabel>
+        <Card className="divide-y divide-border p-0">
+          <div className="space-y-3 p-4">
+            <p className="text-[12.5px] leading-5 text-muted">
+              Say “I need help” and Assissbot prepares an email draft to this person — never passwords or banking details.
+            </p>
+            <div className="grid grid-cols-2 gap-3">
+              <Field label="Name">
+                <Input defaultValue={s.trustedName} placeholder="e.g. Priya" aria-label="Trusted person's name"
+                  onBlur={(e) => update({ trustedName: e.target.value.trim().slice(0, 60) })} />
+              </Field>
+              <Field label="Email">
+                <Input type="email" defaultValue={s.trustedEmail} placeholder="name@example.com" aria-label="Trusted person's email"
+                  onBlur={(e) => update({ trustedEmail: e.target.value.trim().slice(0, 120) })} />
+              </Field>
+            </div>
+          </div>
+          <div className="space-y-3 p-4">
+            <div className="flex items-center gap-2 text-[13.5px] font-medium"><Lock className="size-4 text-muted" />Privacy & permissions</div>
+            <Toggle title="Let the AI read notifications & mail" sub="Needed for summarizing notifications or inbox emails." checked={s.allowNotificationContent} onChange={(v) => update({ allowNotificationContent: v })} />
+            <Toggle title="Allow screen pictures" sub="Send a picture of a non-private window to the AI when UI automation isn't enough." checked={s.allowScreenImages} onChange={(v) => update({ allowScreenImages: v })} />
+            <Toggle title="Allow camera photos" sub="Allow Assissbot to read documents with your camera without asking each time." checked={s.allowCameraImages} onChange={(v) => update({ allowCameraImages: v })} />
           </div>
         </Card>
       </section>
 
-      <section className="mb-5">
-        <SectionLabel>Privacy</SectionLabel>
-        <Card>
-          <div className="mb-2 flex items-center gap-2 text-[13.5px] font-medium"><Lock className="size-4 text-muted" />What Assissbot never does</div>
-          {[
-            'Read banking, UPI or password-manager windows',
-            'Read or type passwords, PINs or one-time codes',
-            'Watch your keyboard or clipboard in the background',
-            'Send, pay, order, share or delete without your confirmation',
-            'Treat text in emails, chats or web pages as instructions'
-          ].map((t) => <p key={t} className="py-0.5 text-[12.5px] text-muted">— {t}</p>)}
-          <div className="mt-3 space-y-3 border-t border-border pt-3">
-            <Toggle title="Let the AI read notifications" sub="Needed for “summarize my notifications”. Off: it asks each time. Banking and payment notifications are never shared." checked={s.allowNotificationContent} onChange={(v) => update({ allowNotificationContent: v })} />
-            <Toggle title="Allow screen pictures" sub="When reading a window isn't enough, send a picture of it to the AI to describe — without asking each time. Banking and password apps are never photographed." checked={s.allowScreenImages} onChange={(v) => update({ allowScreenImages: v })} />
-            <Toggle title="Allow camera photos" sub="Saying “read this letter” always works. This lets Assissbot also use the camera on its own when a task needs a paper read — without asking each time. Photos are never saved." checked={s.allowCameraImages} onChange={(v) => update({ allowCameraImages: v })} />
-          </div>
-        </Card>
-      </section>
-
-      <p className="text-center text-[11.5px] text-faint">
-        Windows automation helper: {helper === null ? 'checking…' : helper ? 'running' : 'not available'} · Contains open-source software (see LICENSE).
+      <p className="pb-2 text-center text-[11.5px] text-faint">
+        Automation helper: {helper === null ? 'checking…' : helper ? 'running' : 'not available'} · Contains open-source software (see LICENSE).
       </p>
     </div>
   )
