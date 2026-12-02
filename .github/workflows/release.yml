@@ -61,6 +61,7 @@ jobs:
           gh release view $tag 2>$null | Out-Null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $tag @assets --clobber
+            gh release edit $tag --tag $tag --draft=false --target "${{ github.sha }}"
           } else {
             gh release create $tag @assets --title "Assissbot $tag" --generate-notes
           }
