@@ -14,8 +14,8 @@
     "test": "vitest run",
     "test:e2e": "node tests/e2e.playwright.mjs",
     "typecheck": "tsc --noEmit -p tsconfig.node.json && tsc --noEmit -p tsconfig.web.json",
-    "helper": "dotnet publish helper/AssissbotUia -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:EnableCompressionInSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true -o resources/helper",
-    "helper:mac": "mkdir -p resources/helper && swift build --package-path helper/AssissbotMac -c release --arch arm64 --arch x86_64 && cp -f \"$(swift build --package-path helper/AssissbotMac -c release --arch arm64 --arch x86_64 --show-bin-path)/assissbot-mac\" resources/helper/assissbot-mac && chmod +x resources/helper/assissbot-mac",
+    "helper": "cargo build --manifest-path helper/assissbot-rs/Cargo.toml --release && node -e \"const fs=require('fs');fs.mkdirSync('resources/helper',{recursive:true});fs.copyFileSync('helper/assissbot-rs/target/release/assissbot-helper.exe','resources/helper/assissbot-helper.exe')\"",
+    "helper:mac": "mkdir -p resources/helper && cargo build --manifest-path helper/assissbot-rs/Cargo.toml --release --target aarch64-apple-darwin && cargo build --manifest-path helper/assissbot-rs/Cargo.toml --release --target x86_64-apple-darwin && lipo -create -output resources/helper/assissbot-helper helper/assissbot-rs/target/aarch64-apple-darwin/release/assissbot-helper helper/assissbot-rs/target/x86_64-apple-darwin/release/assissbot-helper && chmod +x resources/helper/assissbot-helper",
     "dist": "npm run helper && npm run build && electron-builder --win --x64",
     "dist:mac": "npm run helper:mac && npm run build && electron-builder --mac"
   },
@@ -35,6 +35,8 @@
     "tailwind-merge": "^3.7.2"
   },
   "devDependencies": {
+    "@fontsource/montserrat": "^5.3.0",
+    "@fontsource/playfair-display": "^5.3.0",
     "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^26.6.11",
     "@types/react": "^19.3.3",

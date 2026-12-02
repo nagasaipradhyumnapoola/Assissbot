@@ -4,20 +4,20 @@ import { cva, type VariantProps } from 'class-variance-authority'
 import { cn } from '@/lib/utils'
 
 const buttonVariants = cva(
-  'pressable inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[10px] text-[13px] font-medium disabled:pointer-events-none disabled:opacity-40 cursor-default [&_svg]:size-4 [&_svg]:shrink-0',
+  'pressable inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-[11px] text-[13px] font-medium disabled:pointer-events-none disabled:opacity-40 cursor-pointer [&_svg]:size-4 [&_svg]:shrink-0',
   {
     variants: {
       variant: {
-        default: 'btn-shimmer bg-primary text-primary-foreground hover:opacity-90',
-        secondary: 'bg-raised/85 text-foreground hover:bg-raised',
-        outline: 'border border-border bg-transparent hover:bg-raised/70',
-        ghost: 'hover:bg-raised/70 text-muted hover:text-foreground',
+        default: 'btn-shimmer bg-primary text-white hover:bg-[#1d4ed8] shadow-[0_6px_20px_-6px_rgba(37,99,235,0.55)]',
+        secondary: 'bg-raised text-foreground hover:bg-[#192338]',
+        outline: 'bg-card text-foreground hover:bg-raised',
+        ghost: 'hover:bg-raised text-muted hover:text-foreground',
         destructive: 'bg-stop text-white hover:opacity-90'
       },
       size: {
-        default: 'h-9 px-3.5',
-        sm: 'h-8 px-3 text-[12px] rounded-[8px]',
-        lg: 'h-11 px-5 text-[13.5px]',
+        default: 'h-9 px-4',
+        sm: 'h-8 px-3 text-[12px] rounded-[9px]',
+        lg: 'h-11 px-6 text-[13.5px]',
         icon: 'size-9'
       }
     },

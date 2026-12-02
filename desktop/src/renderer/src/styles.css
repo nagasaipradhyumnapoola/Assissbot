@@ -1,66 +1,67 @@
 @import "tailwindcss";
 
 /*
- * Assissbot design tokens — Vercel / GitHub monochrome scale (black, white, neutral greys).
- * Colour is reserved strictly for live state (verified green, awaiting amber, failed/stop red).
+ * Assissbot 2027 Design System:
+ * Pure Black Canvas (#000000) · Elevated Obsidian (#090C12 / #111726) · Electric Cobalt Blue (#2563EB) · Crisp White Ink (#FFFFFF).
+ * Tonal elevation replaces redundant borders; hairlines appear strictly where functionally required.
  */
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {
   --background: #ffffff;
-  --foreground: #09090b;
-  --card: #fafafa;
-  --card-raised: #f4f4f5;
-  --muted: #52525b;
-  --faint: #a1a1aa;
-  --border: #e4e4e7;
-  --primary: #09090b;
-  --primary-foreground: #fafafa;
-  --accent: #09090b;
-  --accent-foreground: #fafafa;
-  --awaiting: #b45309;
-  --verified: #047857;
-  --failed: #b91c1c;
-  --stop: #d70015;
-  --sheen: rgba(9, 9, 11, 0.035);
-  --dot: rgba(9, 9, 11, 0.08);
-  --highlight: rgba(255, 255, 255, 0.8);
-  --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  --foreground: #05070b;
+  --card: #f4f6fa;
+  --card-raised: #e8edf7;
+  --muted: #475569;
+  --faint: #64748b;
+  --border: #dbe3f0;
+  --primary: #1d4ed8;
+  --primary-foreground: #ffffff;
+  --accent: #2563eb;
+  --accent-foreground: #ffffff;
+  --awaiting: #d97706;
+  --verified: #059669;
+  --failed: #dc2626;
+  --stop: #dc2626;
+  --sheen: rgba(37, 99, 235, 0.1);
+  --dot: rgba(37, 99, 235, 0.12);
+  --highlight: rgba(255, 255, 255, 0.85);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dark {
-  --background: #09090b;
-  --foreground: #fafafa;
-  --card: #101012;
-  --card-raised: #18181b;
-  --muted: #a1a1aa;
-  --faint: #71717a;
-  --border: #232327;
-  --primary: #fafafa;
-  --primary-foreground: #09090b;
-  --accent: #fafafa;
-  --accent-foreground: #09090b;
-  --awaiting: #ffb020;
+  --background: #000000;
+  --foreground: #ffffff;
+  --card: #090c12;
+  --card-raised: #111827;
+  --muted: #cbd5e1;
+  --faint: #7c8aa3;
+  --border: #172033;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --accent: #2563eb;
+  --accent-foreground: #ffffff;
+  --awaiting: #fbbf24;
   --verified: #34d399;
   --failed: #f87171;
-  --stop: #ff453a;
-  --sheen: rgba(255, 255, 255, 0.055);
-  --dot: rgba(255, 255, 255, 0.075);
-  --highlight: rgba(255, 255, 255, 0.06);
+  --stop: #ef4444;
+  --sheen: rgba(37, 99, 235, 0.22);
+  --dot: rgba(37, 99, 235, 0.2);
+  --highlight: rgba(255, 255, 255, 0.045);
 }
 
 .contrast {
   --background: #000000;
   --foreground: #ffffff;
-  --card: #000000;
-  --card-raised: #000000;
+  --card: #05070b;
+  --card-raised: #0f172a;
   --muted: #ffffff;
-  --faint: #e4e4e7;
+  --faint: #e2e8f0;
   --border: #ffffff;
-  --primary: #ffffff;
-  --primary-foreground: #000000;
-  --accent: #ffffff;
-  --accent-foreground: #000000;
+  --primary: #2563eb;
+  --primary-foreground: #ffffff;
+  --accent: #3b82f6;
+  --accent-foreground: #ffffff;
   --awaiting: #ffd60a;
   --verified: #30d158;
   --failed: #ff6961;
@@ -86,12 +87,12 @@
   --color-verified: var(--verified);
   --color-failed: var(--failed);
   --color-stop: var(--stop);
-  --font-sans: "Segoe UI Variable Text", "Inter", "Segoe UI", "Nirmala UI", system-ui, sans-serif;
-  --font-display: "Segoe UI Variable Display", "Inter", "Segoe UI", "Nirmala UI", system-ui, sans-serif;
+  --font-sans: "Montserrat", "Segoe UI Variable Text", "Inter", system-ui, sans-serif;
+  --font-display: "Playfair Display", Georgia, "Times New Roman", serif;
   --font-editorial: "Playfair Display", Georgia, "Times New Roman", serif;
   --radius-lg: 10px;
-  --radius-xl: 12px;
-  --radius-2xl: 14px;
+  --radius-xl: 14px;
+  --radius-2xl: 18px;
 }
 
 html, body, #root { height: 100%; }
@@ -101,7 +102,7 @@ body {
   color: var(--foreground);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
-  letter-spacing: -0.005em;
+  letter-spacing: -0.006em;
   user-select: none;
   overflow: hidden;
 }
@@ -112,22 +113,22 @@ input, textarea { user-select: text; }
   box-shadow: inset 0 1px 0 var(--highlight);
 }
 
-/* 21st.dev-style subtle dot grid + drifting monochrome spotlight */
+/* Cobalt dot matrix + slow drifting 21st.dev-style spotlight */
 .bg-dot-matrix {
   background-image: radial-gradient(var(--dot) 1px, transparent 1px);
-  background-size: 20px 20px;
-  mask-image: radial-gradient(ellipse 85% 65% at 50% 10%, black 20%, transparent 100%);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(ellipse 80% 60% at 50% 8%, black 15%, transparent 100%);
 }
 
 @keyframes beam-drift {
-  0%, 100% { transform: translate3d(-8%, -4%, 0) scale(1); opacity: 0.7; }
-  50% { transform: translate3d(8%, 3%, 0) scale(1.06); opacity: 1; }
+  0%, 100% { transform: translate3d(-6%, -3%, 0) scale(1); opacity: 0.72; }
+  50% { transform: translate3d(6%, 3%, 0) scale(1.06); opacity: 1; }
 }
 .animate-beam {
   animation: beam-drift 14s ease-in-out infinite;
 }
 
-/* 21st.dev-style specular shimmer button sweep */
+/* Specular light sweep over Cobalt Blue interactive surfaces */
 .btn-shimmer {
   position: relative;
   overflow: hidden;
@@ -138,11 +139,8 @@ input, textarea { user-select: text; }
   inset: 0;
   transform: translateX(-110%) skewX(-18deg);
   background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
-  transition: transform 620ms var(--ease-out);
+  transition: transform 600ms var(--ease-out);
   pointer-events: none;
-}
-.dark .btn-shimmer::after {
-  background: linear-gradient(90deg, transparent, rgba(9, 9, 11, 0.16), transparent);
 }
 .btn-shimmer:hover::after,
 .btn-shimmer:focus-visible::after {
@@ -153,14 +151,12 @@ input, textarea { user-select: text; }
 .no-drag { -webkit-app-region: no-drag; }
 
 .pressable {
-  transition: transform 150ms var(--ease-out), opacity 150ms var(--ease-out), background-color 150ms var(--ease-out), border-color 150ms var(--ease-out);
+  transition: transform 160ms var(--ease-out), opacity 160ms var(--ease-out), background-color 160ms var(--ease-out), color 160ms var(--ease-out);
 }
 .pressable:active { transform: scale(0.97); }
 
-@keyframes enter { from { opacity: 0; transform: scale(0.98) translateY(3px); } }
-.enter { animation: enter 200ms var(--ease-out) both; }
-
-@keyframes spin-linear { to { transform: rotate(360deg); } }
+@keyframes enter { from { opacity: 0; transform: scale(0.985) translateY(4px); } }
+.enter { animation: enter 220ms var(--ease-out) both; }
 
 @keyframes pulse-bar {
   0%, 100% { opacity: 0.45; }
@@ -168,11 +164,11 @@ input, textarea { user-select: text; }
 }
 .pulse-bar { animation: pulse-bar 1.4s ease-in-out infinite; }
 
-::-webkit-scrollbar { width: 7px; height: 7px; }
-::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-thumb { background: var(--card-raised); border-radius: 4px; }
 ::-webkit-scrollbar-track { background: transparent; }
 
-:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; border-radius: 6px; }
+:focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; border-radius: 8px; }
 
 @media (prefers-reduced-motion: reduce) {
   .enter, .pulse-bar, .animate-beam { animation: none; }

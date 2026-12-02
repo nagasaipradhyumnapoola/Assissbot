@@ -78,7 +78,7 @@ export function VaultView() {
                 <ArrowLeft className="size-4" />
               </Button>
             )}
-            <h1 className="truncate text-[20px] font-semibold tracking-[-0.03em]">
+            <h1 className="truncate font-[family-name:var(--font-editorial)] text-[24px] font-semibold tracking-[-0.02em]">
               {cwd ? `Vault / ${cwd}` : 'Personal Vault'}
             </h1>
           </div>
@@ -98,7 +98,7 @@ export function VaultView() {
       </div>
 
       {creating && (
-        <div className="enter surface-highlight mb-4 flex items-center gap-2 rounded-[12px] border border-border bg-card p-3">
+        <div className="enter surface-highlight mb-4 flex items-center gap-2 rounded-[14px] bg-card p-3.5">
           <Input
             autoFocus
             value={newName}
@@ -134,9 +134,9 @@ export function VaultView() {
         </div>
       )}
 
-      {/* File table inspired by Screenshot #2 */}
-      <div className="surface-highlight overflow-hidden rounded-[12px] border border-border bg-card">
-        <div className="grid grid-cols-12 border-b border-border bg-raised/50 px-4 py-2 text-[10.5px] font-medium uppercase tracking-[0.08em] text-faint">
+      {/* File table — clean tonal rows without heavy dividers */}
+      <div className="surface-highlight overflow-hidden rounded-[14px] bg-card">
+        <div className="grid grid-cols-12 bg-raised/70 px-4 py-2.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-faint">
           <span className="col-span-6">File</span>
           <span className="col-span-3">Modified</span>
           <span className="col-span-2">Source</span>
@@ -145,9 +145,9 @@ export function VaultView() {
         {files.length === 0 ? (
           <div className="px-4 py-8 text-center text-[13px] text-faint">No files in this folder yet.</div>
         ) : (
-          <div className="divide-y divide-border">
+          <div className="space-y-0.5 p-1.5">
             {files.map((f) => (
-              <div key={f.relPath} className="grid grid-cols-12 items-center px-4 py-2.5 text-[12.5px] hover:bg-raised/60">
+              <div key={f.relPath} className="grid grid-cols-12 items-center rounded-[10px] px-3 py-2 text-[12.5px] hover:bg-raised/75">
                 <button type="button" onClick={() => void openFile(f.relPath)} className="col-span-6 flex min-w-0 cursor-default items-center gap-2.5 text-left">
                   <span className={cn('grid size-7 shrink-0 place-items-center rounded-[7px] text-[10px] font-semibold', EXT_COLOR[f.ext] ?? EXT_COLOR.TXT)}>
                     {f.ext.slice(0, 3)}
@@ -174,10 +174,10 @@ export function VaultView() {
       </div>
 
       {selected && (
-        <div className="enter surface-highlight mt-4 rounded-[12px] border border-border bg-card p-3.5">
+        <div className="enter surface-highlight mt-4 rounded-[14px] bg-card p-4">
           <div className="mb-2 flex items-center justify-between">
             <div className="flex items-center gap-2 text-[13px] font-medium">
-              <FileText className="size-4 text-foreground" />{selected.path}
+              <FileText className="size-4 text-primary" />{selected.path}
             </div>
             <div className="flex items-center gap-2">
               <Button variant="secondary" size="sm" onClick={() => setSelected(null)}>Close</Button>
@@ -189,7 +189,7 @@ export function VaultView() {
             onChange={(e) => setSelected({ ...selected, content: e.target.value })}
             rows={8}
             aria-label={`Edit ${selected.path}`}
-            className="w-full rounded-[10px] border border-border bg-background p-3 font-mono text-[12.5px] leading-5 text-foreground outline-none focus:border-foreground/70"
+            className="w-full rounded-[11px] bg-raised p-3 font-mono text-[12.5px] leading-5 text-foreground outline-none ring-1 ring-transparent focus:ring-primary/70"
           />
         </div>
       )}

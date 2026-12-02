@@ -24,10 +24,10 @@ jobs:
           cache: 'npm'
           cache-dependency-path: desktop/package-lock.json
 
-      - name: Setup .NET 10 SDK
-        uses: actions/setup-dotnet@v4
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
-          dotnet-version: '10.0.x'
+          targets: x86_64-pc-windows-msvc
 
       - name: Install desktop dependencies
         working-directory: desktop
@@ -36,9 +36,10 @@ jobs:
           npm ci
           node node_modules/electron/install.js
 
-      - name: Typecheck, unit tests, and Windows installer build
+      - name: Rust tests, Typecheck, unit tests, and Windows installer build
         working-directory: desktop
         run: |
+          cargo test --manifest-path helper/assissbot-rs/Cargo.toml
           npm run typecheck
           npm test
           npm run dist
@@ -83,6 +84,11 @@ jobs:
           cache: 'npm'
           cache-dependency-path: desktop/package-lock.json
 
+      - name: Setup Rust toolchain (universal macOS)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
       - name: Install desktop dependencies
         working-directory: desktop
         env:
@@ -91,11 +97,12 @@ jobs:
           npm ci
           node node_modules/electron/install.js
 
-      - name: Typecheck, unit tests, and macOS build
+      - name: Rust tests, Typecheck, unit tests, and macOS build
         working-directory: desktop
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
+          cargo test --manifest-path helper/assissbot-rs/Cargo.toml
           npm run typecheck
           npm test
           npm run dist:mac

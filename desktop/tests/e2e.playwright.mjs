@@ -168,11 +168,20 @@ async function runElectronE2E() {
 async function runNativeHelperMultiprocessStress() {
   const isWin = process.platform === 'win32'
   const isMac = process.platform === 'darwin'
-  const bin = isWin
-    ? join(DESKTOP_ROOT, 'resources', 'helper', 'assissbot-uia.exe')
+  const candidates = isWin
+    ? [
+        join(DESKTOP_ROOT, 'resources', 'helper', 'assissbot-helper.exe'),
+        join(DESKTOP_ROOT, 'helper', 'assissbot-rs', 'target', 'release', 'assissbot-helper.exe'),
+        join(DESKTOP_ROOT, 'resources', 'helper', 'assissbot-uia.exe')
+      ]
     : isMac
-      ? join(DESKTOP_ROOT, 'resources', 'helper', 'assissbot-mac')
-      : null
+      ? [
+          join(DESKTOP_ROOT, 'resources', 'helper', 'assissbot-helper'),
+          join(DESKTOP_ROOT, 'helper', 'assissbot-rs', 'target', 'release', 'assissbot-helper'),
+          join(DESKTOP_ROOT, 'resources', 'helper', 'assissbot-mac')
+        ]
+      : []
+  const bin = candidates.find((p) => existsSync(p)) || null
 
   if (!bin || !existsSync(bin)) {
     console.log('2) Skipping native helper stress test (binary not present for platform:', process.platform, ')')
@@ -207,13 +216,13 @@ async function runNativeHelperMultiprocessStress() {
   await readyPromise
   assert.equal(ready, true)
 
-  const call = (id, cmd) =>
+  const call = (id, cmd, args = {}) =>
     new Promise((res, rej) => {
       pending.set(id, { res, rej })
-      child.stdin.write(JSON.stringify({ id, cmd, excludePids: [process.pid] }) + '\n')
+      child.stdin.write(JSON.stringify({ id, cmd, ...args, excludePids: [process.pid] }) + '\n')
     })
 
-  // Fire 12 concurrent requests across multiple commands
+  // Fire 12 concurrent requests across multiple commands + instant native TTS
   const results = await Promise.all([
     call(1, 'ping'),
     call(2, 'ping'),
@@ -226,11 +235,15 @@ async function runNativeHelperMultiprocessStress() {
     call(9, 'windowInfo'),
     call(10, 'ping'),
     call(11, 'listApps'),
-    call(12, 'ping')
+    call(12, 'ping'),
+    call(13, 'speak', { text: 'Assissbot ready', rate: 1.0 }),
+    call(14, 'stopSpeak')
   ])
   assert.equal(results[0].pong, true)
   assert(Array.isArray(results[2]), 'listWindows should return an array')
   assert(Array.isArray(results[4]), 'listApps should return an array')
+  assert.equal(results[12].speaking, true)
+  assert.equal(results[13].speaking === false || results[13].stopped === true, true)
 
   // Verify clean exit with zero orphan process when stdin closes
   const exitCode = await new Promise((res, rej) => {

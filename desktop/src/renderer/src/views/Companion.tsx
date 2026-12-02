@@ -45,8 +45,8 @@ export function Companion() {
   return (
     <div className="flex h-screen items-start justify-center bg-transparent p-1.5">
       <div className={cn(
-        'enter surface-highlight flex h-[56px] w-full items-center gap-2.5 rounded-[14px] border bg-card/95 px-2 text-foreground shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur-xl',
-        borderTone
+        'enter surface-highlight flex h-[56px] w-full items-center gap-2.5 rounded-[14px] bg-card/95 px-2 text-foreground shadow-[0_12px_32px_rgba(0,0,0,0.65)] backdrop-blur-xl',
+        phase === 'awaiting' ? 'ring-1 ring-awaiting' : phase === 'failed' ? 'ring-1 ring-failed' : ''
       )}>
         <button
           type="button"
@@ -84,7 +84,7 @@ export function Companion() {
             type="button"
             onClick={() => window.assissbot.hideCompanion()}
             aria-label="Hide"
-            className="pressable h-9 shrink-0 cursor-default rounded-[10px] border border-border bg-raised px-3 text-[12px] font-medium text-muted hover:text-foreground"
+            className="pressable h-9 shrink-0 cursor-pointer rounded-[10px] bg-raised px-3 text-[12px] font-medium text-muted hover:text-foreground"
           >
             Hide
           </button>

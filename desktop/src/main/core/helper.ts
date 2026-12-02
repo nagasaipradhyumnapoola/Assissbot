@@ -21,17 +21,25 @@ let restarts = 0
 
 export function helperPath(): string {
   const isMac = process.platform === 'darwin'
-  const bin = isMac ? 'assissbot-mac' : 'assissbot-uia.exe'
+  const bin = isMac ? 'assissbot-helper' : 'assissbot-helper.exe'
+  const legacyBin = isMac ? 'assissbot-mac' : 'assissbot-uia.exe'
   const candidates = app.isPackaged
-    ? [join(process.resourcesPath, 'helper', bin)]
+    ? [
+        join(process.resourcesPath, 'helper', bin),
+        join(process.resourcesPath, 'helper', legacyBin)
+      ]
     : isMac
       ? [
           join(app.getAppPath(), 'resources', 'helper', bin),
-          join(app.getAppPath(), 'helper', 'AssissbotMac', '.build', 'release', bin)
+          join(app.getAppPath(), 'helper', 'assissbot-rs', 'target', 'release', bin),
+          join(app.getAppPath(), 'resources', 'helper', legacyBin),
+          join(app.getAppPath(), 'helper', 'AssissbotMac', '.build', 'release', legacyBin)
         ]
       : [
           join(app.getAppPath(), 'resources', 'helper', bin),
-          join(app.getAppPath(), 'helper', 'AssissbotUia', 'bin', 'Release', 'net10.0-windows', bin)
+          join(app.getAppPath(), 'helper', 'assissbot-rs', 'target', 'release', bin),
+          join(app.getAppPath(), 'resources', 'helper', legacyBin),
+          join(app.getAppPath(), 'helper', 'AssissbotUia', 'bin', 'Release', 'net10.0-windows', legacyBin)
         ]
   const found = candidates.find((p) => existsSync(p))
   if (!found) {

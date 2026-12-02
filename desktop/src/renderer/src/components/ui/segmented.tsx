@@ -6,10 +6,13 @@ export function Segmented<T extends string>({ value, onChange, options, classNam
 }) {
   return (
     <Tabs.Root value={value} onValueChange={(v) => onChange(v as T)}>
-      <Tabs.List className={cn('flex gap-0.5 rounded-[10px] border border-border bg-background p-1', className)}>
+      <Tabs.List className={cn('flex gap-1 rounded-[12px] bg-card p-1', className)}>
         {options.map(([id, label]) => (
-          <Tabs.Trigger key={id} value={id}
-            className="h-7 flex-1 cursor-default rounded-[7px] text-[12px] font-medium text-faint transition-colors data-[state=active]:bg-raised data-[state=active]:text-foreground data-[state=active]:shadow-[inset_0_1px_0_var(--highlight)] hover:text-foreground">
+          <Tabs.Trigger
+            key={id}
+            value={id}
+            className="h-8 flex-1 cursor-pointer rounded-[9px] px-2.5 text-[12px] font-medium text-muted transition-colors data-[state=active]:bg-primary data-[state=active]:text-white hover:text-foreground"
+          >
             {label}
           </Tabs.Trigger>
         ))}

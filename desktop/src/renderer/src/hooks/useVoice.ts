@@ -52,6 +52,7 @@ export function useVoice(opts: Options) {
     if (urlRef.current) URL.revokeObjectURL(urlRef.current)
     urlRef.current = null
     window.speechSynthesis.cancel()
+    void window.assissbot.stopNative().catch(() => undefined)
     setState((s) => (s === 'speaking' ? 'idle' : s))
   }, [])
 
@@ -165,6 +166,8 @@ export function useVoice(opts: Options) {
       setState('speaking')
       try { await audio.play(); return } catch { /* fall through to the system voice */ }
     }
+    const nativeSpoke = await window.assissbot.speakNative(clean).catch(() => false)
+    if (nativeSpoke) return
     const u = new SpeechSynthesisUtterance(clean)
     u.rate = optsRef.current.speechRate
     const lang = optsRef.current.language

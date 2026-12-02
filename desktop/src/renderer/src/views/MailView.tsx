@@ -54,8 +54,8 @@ export function MailView() {
     <div className="flex h-full flex-col overflow-y-auto px-5 py-4">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-[20px] font-semibold tracking-[-0.03em]">Mail & Extracted Tasks</h1>
-          <p className="text-[12px] text-faint">Reads Gmail or IMAP inbox, detects upcoming meetings and deadlines, and syncs to Planner & Calendar.</p>
+          <h1 className="font-[family-name:var(--font-editorial)] text-[24px] font-semibold tracking-[-0.02em]">Mail & Extracted Tasks</h1>
+          <p className="text-[12px] text-faint">Syncs Gmail or IMAP, detects deadlines & meetings.</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="secondary" onClick={() => setComposing((v) => !v)}><Send className="size-3.5" />Compose</Button>
@@ -65,11 +65,11 @@ export function MailView() {
         </div>
       </div>
 
-      {err && <div className="mb-3 rounded-[10px] border border-failed/40 bg-failed/10 px-3 py-2 text-[12.5px] text-failed">{err}</div>}
-      {notice && <div className="mb-3 rounded-[10px] border border-verified/40 bg-verified/10 px-3 py-2 text-[12.5px] text-verified">{notice}</div>}
+      {err && <div className="mb-3 rounded-[11px] bg-failed/12 px-3.5 py-2.5 text-[12.5px] text-failed">{err}</div>}
+      {notice && <div className="mb-3 rounded-[11px] bg-verified/12 px-3.5 py-2.5 text-[12.5px] text-verified">{notice}</div>}
 
       {composing && (
-        <div className="enter surface-highlight mb-4 space-y-2.5 rounded-[12px] border border-border bg-card p-3.5">
+        <div className="enter surface-highlight mb-4 space-y-2.5 rounded-[14px] bg-card p-4">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Input value={to} onChange={(e) => setTo(e.target.value)} placeholder="To (email address)" aria-label="Recipient email" />
             <Input value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Subject" aria-label="Email subject" />
@@ -80,7 +80,7 @@ export function MailView() {
             rows={4}
             placeholder="Write your message…"
             aria-label="Email message body"
-            className="w-full rounded-[10px] border border-border bg-background p-3 text-[13px] text-foreground outline-none focus:border-foreground/70"
+            className="w-full rounded-[11px] bg-raised p-3 text-[13px] text-foreground outline-none ring-1 ring-transparent focus:ring-primary/70"
           />
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setComposing(false)}>Cancel</Button>
@@ -90,17 +90,17 @@ export function MailView() {
       )}
 
       {items.length === 0 ? (
-        <div className="surface-highlight flex flex-1 flex-col items-center justify-center rounded-[12px] border border-border bg-card p-8 text-center">
-          <MailIcon className="mb-2.5 size-6 text-faint" />
+        <div className="surface-highlight flex flex-1 flex-col items-center justify-center rounded-[16px] bg-card p-8 text-center">
+          <MailIcon className="mb-2.5 size-6 text-primary" />
           <div className="text-[14px] font-medium">No synced emails yet</div>
           <p className="mt-1 max-w-[360px] text-[12.5px] text-faint">
-            Connect Google (OAuth) or enter IMAP/SMTP details in Settings → Integrations, then click Sync Mail.
+            Connect Google (OAuth) or enter IMAP/SMTP details in Settings → Calendar & Mail, then click Sync Mail.
           </p>
         </div>
       ) : (
-        <div className="surface-highlight divide-y divide-border overflow-hidden rounded-[12px] border border-border bg-card">
+        <div className="space-y-2.5">
           {items.map((m) => (
-            <div key={m.id} className="p-4">
+            <div key={m.id} className="surface-highlight rounded-[14px] bg-card p-4">
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
                   <div className="truncate text-[13.5px] font-medium">{m.subject}</div>

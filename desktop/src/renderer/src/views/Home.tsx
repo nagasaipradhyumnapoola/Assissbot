@@ -89,9 +89,9 @@ export function Home(p: Props) {
       </div>
 
       {(status || problem) && (
-        <div className="enter mx-5 mb-2 flex items-center gap-2.5 rounded-[10px] bg-card/90 px-3 py-2" role="status" aria-live="polite">
+        <div className="enter mx-5 mb-2 flex items-center gap-2.5 rounded-[12px] bg-card px-3.5 py-2.5" role="status" aria-live="polite">
           <span className="size-2 shrink-0 rounded-[2px]"
-            style={{ background: problem ? 'var(--failed)' : p.pending ? 'var(--awaiting)' : 'var(--foreground)' }} />
+            style={{ background: problem ? 'var(--failed)' : p.pending ? 'var(--awaiting)' : 'var(--primary)' }} />
           <span className={cn('min-w-0 flex-1 truncate text-[12.5px] font-medium', problem ? 'text-failed' : 'text-muted')}>{status ?? problem}</span>
           {status ? (
             <Button variant="destructive" size="sm" className="h-7 px-2.5" onClick={p.onStop} aria-label="Stop Bot">
@@ -104,7 +104,7 @@ export function Home(p: Props) {
       )}
 
       <div className="px-5 pb-4">
-        <div className="surface-highlight flex items-end gap-2 rounded-[12px] border border-border/70 bg-card/90 p-1.5 pl-3.5 transition-colors focus-within:border-foreground/60">
+        <div className="surface-highlight flex items-end gap-2 rounded-[14px] bg-card p-1.5 pl-4 ring-1 ring-transparent transition-shadow focus-within:ring-primary/70">
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -162,7 +162,7 @@ function Hero({ userName, handsFree, hotkey, onPick, onJump }: {
           <span className="flex items-center gap-2 normal-case tracking-normal text-muted">
             {handsFree ? (
               <span className="flex items-center gap-1.5">
-                <span className="pulse-bar size-1.5 rounded-[2px] bg-verified" aria-hidden />
+                <span className="pulse-bar size-1.5 rounded-[2px] bg-primary" aria-hidden />
                 <span>“Hey Bot” · “Stop Bot”</span>
               </span>
             ) : (
@@ -174,23 +174,23 @@ function Hero({ userName, handsFree, hotkey, onPick, onJump }: {
             {keys.length > 0 && (
               <span className="flex items-center gap-1" aria-label={`Activation shortcut: ${keys.join(' plus ')}`}>
                 {keys.map((k) => (
-                  <kbd key={k} className="rounded-[5px] bg-raised px-1.5 py-0.5 font-sans text-[10.5px] font-medium text-foreground">{k}</kbd>
+                  <kbd key={k} className="rounded-[6px] bg-primary px-1.5 py-0.5 font-sans text-[10.5px] font-semibold text-white">{k}</kbd>
                 ))}
               </span>
             )}
           </span>
         </div>
 
-        <h1 className="mt-3 font-[family-name:var(--font-editorial)] text-[32px] font-semibold leading-[1.12] tracking-[-0.02em]">
+        <h1 className="mt-3 font-[family-name:var(--font-editorial)] text-[34px] font-semibold leading-[1.08] tracking-[-0.02em]">
           {greet}{userName ? `, ${userName}` : ''}.
         </h1>
-        <p className="mt-1.5 text-[13.5px] leading-6 text-muted">
-          Good design is not just what it looks like, but how it works. Tell me what you need — I'll act, verify, and report back.
+        <p className="mt-2 text-[13.5px] leading-6 text-muted">
+          Tell me what you need — I'll operate apps, plan your day, and report back clearly.
         </p>
       </div>
 
       {unfinished && (
-        <Card className="enter flex items-center gap-3 border-awaiting/40 p-3.5" role="region" aria-label="Unfinished task">
+        <Card className="enter flex items-center gap-3 ring-1 ring-awaiting/50 p-3.5" role="region" aria-label="Unfinished task">
           <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-awaiting/10">
             <History className="size-4 text-awaiting" aria-hidden />
           </span>
@@ -208,21 +208,21 @@ function Hero({ userName, handsFree, hotkey, onPick, onJump }: {
         <button
           type="button"
           onClick={() => onJump('calendar')}
-          className="surface-highlight cursor-default rounded-[12px] bg-card/75 p-3.5 text-left transition-colors hover:bg-raised/85"
+          className="surface-highlight pressable cursor-pointer rounded-[16px] bg-card p-4 text-left transition-colors hover:bg-raised"
           aria-label="Open upcoming meetings in Calendar"
         >
-          <div className="mb-2 flex items-center justify-between">
-            <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.07em] text-faint">
-              <CalendarDays className="size-3.5 text-foreground" aria-hidden />Upcoming Meetings
+          <div className="mb-2.5 flex items-center justify-between">
+            <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">
+              <CalendarDays className="size-3.5 text-primary" aria-hidden />Upcoming Meetings
             </span>
-            <span className="text-[11px] text-muted">{nextMeetings.length}</span>
+            <span className="rounded-[6px] bg-primary/15 px-1.5 py-0.5 text-[11px] font-semibold text-primary">{nextMeetings.length}</span>
           </div>
           {nextMeetings.length === 0 ? (
-            <div className="text-[12px] text-faint">No upcoming meetings synced.</div>
+            <div className="text-[12.5px] text-faint">No upcoming meetings synced.</div>
           ) : (
             <div className="space-y-1.5">
               {nextMeetings.map((ev) => (
-                <div key={ev.id} className="flex items-center justify-between gap-2 text-[12px]">
+                <div key={ev.id} className="flex items-center justify-between gap-2 text-[12.5px]">
                   <span className="truncate font-medium">{ev.title}</span>
                   <span className="shrink-0 tabular-nums text-faint">{new Date(ev.startAt).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span>
                 </div>
@@ -234,23 +234,23 @@ function Hero({ userName, handsFree, hotkey, onPick, onJump }: {
         <button
           type="button"
           onClick={() => onJump('planner')}
-          className="surface-highlight cursor-default rounded-[12px] bg-card/75 p-3.5 text-left transition-colors hover:bg-raised/85"
+          className="surface-highlight pressable cursor-pointer rounded-[16px] bg-card p-4 text-left transition-colors hover:bg-raised"
           aria-label="Open active tasks in Planner"
         >
-          <div className="mb-2 flex items-center justify-between">
-            <span className="flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.07em] text-faint">
-              <BellRing className="size-3.5 text-foreground" aria-hidden />Active Tasks
+          <div className="mb-2.5 flex items-center justify-between">
+            <span className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-[0.08em] text-faint">
+              <BellRing className="size-3.5 text-primary" aria-hidden />Active Tasks
             </span>
-            <span className="text-[11px] text-muted">{activeTasks.length}</span>
+            <span className="rounded-[6px] bg-primary/15 px-1.5 py-0.5 text-[11px] font-semibold text-primary">{activeTasks.length}</span>
           </div>
           {activeTasks.length === 0 ? (
-            <div className="text-[12px] text-faint">Planner is clear.</div>
+            <div className="text-[12.5px] text-faint">Planner is clear.</div>
           ) : (
             <div className="space-y-1.5">
               {activeTasks.map((t) => (
-                <div key={t.id} className="flex items-center justify-between gap-2 text-[12px]">
+                <div key={t.id} className="flex items-center justify-between gap-2 text-[12.5px]">
                   <span className="truncate font-medium">{t.title}</span>
-                  <span className="shrink-0 rounded-[4px] bg-raised px-1.5 py-0.5 text-[10px] uppercase text-muted">{t.status.replace('_', ' ')}</span>
+                  <span className="shrink-0 rounded-[5px] bg-raised px-1.5 py-0.5 text-[10px] font-medium uppercase text-muted">{t.status.replace('_', ' ')}</span>
                 </div>
               ))}
             </div>
@@ -260,15 +260,15 @@ function Hero({ userName, handsFree, hotkey, onPick, onJump }: {
 
       <div>
         <SectionLabel>Try saying</SectionLabel>
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+        <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
           {SUGGESTIONS.map(([Icon, tag, text]) => (
             <button key={text} type="button" onClick={() => onPick(text)}
-              className="pressable group flex min-h-[78px] cursor-default flex-col justify-between rounded-[12px] bg-card/70 p-3 text-left transition-colors hover:bg-raised">
-              <div className="flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-[0.08em] text-faint">
-                <Icon className="size-3.5 transition-colors group-hover:text-foreground" aria-hidden />
+              className="pressable group flex min-h-[82px] cursor-pointer flex-col justify-between rounded-[14px] bg-card p-3.5 text-left transition-colors hover:bg-raised">
+              <div className="flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-faint">
+                <Icon className="size-3.5 text-primary transition-transform group-hover:scale-110" aria-hidden />
                 <span>{tag}</span>
               </div>
-              <div className="mt-1.5 text-[12px] leading-[1.35] text-foreground/90">“{text}”</div>
+              <div className="mt-1.5 text-[12px] leading-[1.4] text-foreground/95">“{text}”</div>
             </button>
           ))}
         </div>
@@ -313,7 +313,7 @@ function Row({ m }: { m: ChatMessage }) {
 
 function Confirm({ pending, listening, onApprove, onDeny }: { pending: PendingAuthorization; listening: boolean; onApprove: () => void; onDeny: () => void }) {
   return (
-    <Card className="enter mt-4 border-awaiting/50 p-4" role="alertdialog" aria-live="assertive" aria-label="Needs your confirmation">
+    <Card className="enter mt-4 ring-1 ring-awaiting/60 p-4" role="alertdialog" aria-live="assertive" aria-label="Needs your confirmation">
       <div className="flex items-center justify-between gap-2 text-[12px] font-medium text-awaiting">
         <span className="flex items-center gap-2"><TriangleAlert className="size-3.5" /> Needs your confirmation</span>
         <span className="flex items-center gap-1.5 text-[11px]">

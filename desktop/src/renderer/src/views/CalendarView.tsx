@@ -54,8 +54,8 @@ export function CalendarView() {
     <div className="flex h-full flex-col overflow-y-auto px-5 py-4">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h1 className="text-[20px] font-semibold tracking-[-0.03em]">Calendar & Meetings</h1>
-          <p className="text-[12px] text-faint">Synced with Google Calendar & iCal feeds. Fires on-time notifications and Accessibility speech.</p>
+          <h1 className="font-[family-name:var(--font-editorial)] text-[24px] font-semibold tracking-[-0.02em]">Calendar & Meetings</h1>
+          <p className="text-[12px] text-faint">Google Calendar & iCal feeds with on-time spoken alerts.</p>
         </div>
         <div className="flex items-center gap-2">
           <Button variant="secondary" onClick={sync} disabled={syncing}>
@@ -67,10 +67,10 @@ export function CalendarView() {
         </div>
       </div>
 
-      {err && <div className="mb-3 rounded-[10px] border border-failed/40 bg-failed/10 px-3 py-2 text-[12.5px] text-failed">{err}</div>}
+      {err && <div className="mb-3 rounded-[11px] bg-failed/12 px-3.5 py-2.5 text-[12.5px] text-failed">{err}</div>}
 
       {adding && (
-        <div className="enter surface-highlight mb-4 space-y-2.5 rounded-[12px] border border-border bg-card p-3.5">
+        <div className="enter surface-highlight mb-4 space-y-2.5 rounded-[14px] bg-card p-4">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Meeting title" aria-label="Meeting title" />
             <Input type="datetime-local" value={startInput} onChange={(e) => setStartInput(e.target.value)} aria-label="Meeting date and time" />
@@ -87,19 +87,19 @@ export function CalendarView() {
       )}
 
       {upcoming.length === 0 ? (
-        <div className="surface-highlight flex flex-1 flex-col items-center justify-center rounded-[12px] border border-border bg-card p-8 text-center">
-          <CalIcon className="mb-2.5 size-6 text-faint" />
+        <div className="surface-highlight flex flex-1 flex-col items-center justify-center rounded-[16px] bg-card p-8 text-center">
+          <CalIcon className="mb-2.5 size-6 text-primary" />
           <div className="text-[14px] font-medium">No upcoming meetings</div>
           <p className="mt-1 max-w-[360px] text-[12.5px] text-faint">
-            Connect Google Calendar or paste your Google Calendar private `.ics` URL in Settings, or schedule a meeting above.
+            Connect Google Calendar in Settings → Calendar & Mail, or schedule a meeting above.
           </p>
         </div>
       ) : (
-        <div className="surface-highlight divide-y divide-border overflow-hidden rounded-[12px] border border-border bg-card">
+        <div className="space-y-2.5">
           {upcoming.map((ev) => (
-            <div key={ev.id} className="flex items-center gap-3.5 px-4 py-3.5">
-              <div className="w-[74px] shrink-0 rounded-[8px] border border-border bg-raised px-2 py-1.5 text-center">
-                <div className="text-[10px] font-medium uppercase tracking-[0.06em] text-faint">
+            <div key={ev.id} className="surface-highlight flex items-center gap-3.5 rounded-[14px] bg-card px-4 py-3.5">
+              <div className="w-[74px] shrink-0 rounded-[10px] bg-primary px-2 py-1.5 text-center text-white">
+                <div className="text-[10px] font-semibold uppercase tracking-[0.06em] opacity-85">
                   {new Date(ev.startAt).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })}
                 </div>
                 <div className="text-[12.5px] font-semibold tabular-nums">
@@ -109,7 +109,7 @@ export function CalendarView() {
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span className="truncate text-[13.5px] font-medium">{ev.title}</span>
-                  <span className="rounded-[5px] border border-border bg-raised px-1.5 py-0.5 text-[10px] uppercase text-muted">{ev.source}</span>
+                  <span className="rounded-[6px] bg-raised px-1.5 py-0.5 text-[10px] uppercase text-muted">{ev.source}</span>
                 </div>
                 {ev.location && (
                   <div className="mt-0.5 flex items-center gap-1 truncate text-[11.5px] text-faint">

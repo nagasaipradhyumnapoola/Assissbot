@@ -2,7 +2,14 @@ import * as React from 'react'
 import { cn } from '@/lib/utils'
 
 export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(({ className, ...p }, ref) => (
-  <input ref={ref} className={cn('h-9 w-full rounded-[10px] border border-border bg-background px-3 text-[13px] text-foreground placeholder:text-faint outline-none focus:border-foreground/70 transition-colors', className)} {...p} />
+  <input
+    ref={ref}
+    className={cn(
+      'h-10 w-full rounded-[11px] bg-raised px-3.5 text-[13px] text-foreground placeholder:text-faint outline-none ring-1 ring-transparent focus:ring-primary/70 transition-shadow',
+      className
+    )}
+    {...p}
+  />
 ))
 Input.displayName = 'Input'
 

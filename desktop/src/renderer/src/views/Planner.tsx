@@ -81,8 +81,8 @@ export function Planner() {
     <div className="flex h-full flex-col overflow-y-auto px-5 py-4">
       <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h1 className="text-[20px] font-semibold tracking-[-0.03em]">Planner</h1>
-          <p className="text-[12px] text-faint">Tasks from you, Mail, Calendar, and Assissbot — with on-time reminders.</p>
+          <h1 className="font-[family-name:var(--font-editorial)] text-[24px] font-semibold tracking-[-0.02em]">Planner</h1>
+          <p className="text-[12px] text-faint">Tasks from you, Mail, Calendar, and Assissbot.</p>
         </div>
         <Button onClick={() => setAdding((v) => !v)}>
           <Plus className="size-4" />New task
@@ -97,7 +97,7 @@ export function Planner() {
       />
 
       {adding && (
-        <div className="enter surface-highlight mb-4 space-y-2.5 rounded-[12px] border border-border bg-card p-3.5">
+        <div className="enter surface-highlight mb-4 space-y-2.5 rounded-[14px] bg-card p-4">
           <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
             <Input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Task title (e.g. Submit assignment)" aria-label="Task title" />
             <Input type="datetime-local" value={dueInput} onChange={(e) => setDueInput(e.target.value)} aria-label="Due date and time" />
@@ -139,7 +139,7 @@ export function Planner() {
                 </div>
                 <div className="space-y-2.5">
                   {items.length === 0 && (
-                    <div className="rounded-[10px] border border-dashed border-border/80 px-3 py-5 text-center text-[11.5px] text-faint">
+                    <div className="rounded-[11px] bg-raised/40 px-3 py-5 text-center text-[11.5px] text-faint">
                       No {col.label.toLowerCase()} tasks
                     </div>
                   )}
@@ -154,21 +154,21 @@ export function Planner() {
       )}
 
       {(view === 'list' || view === 'timeline' || view === 'due') && (
-        <div className="surface-highlight divide-y divide-border overflow-hidden rounded-[12px] border border-border bg-card">
+        <div className="surface-highlight space-y-1.5 rounded-[14px] bg-card p-2">
           {(view === 'due' ? dueTasks : tasks).length === 0 ? (
             <div className="px-4 py-10 text-center text-[13px] text-faint">
               {view === 'due' ? 'No tasks with due dates yet.' : 'No tasks in Planner yet. Add one above or ask Assissbot.'}
             </div>
           ) : (
             (view === 'due' ? dueTasks : tasks).map((t) => (
-              <div key={t.id} className="flex items-center gap-3 px-4 py-3">
+              <div key={t.id} className="flex items-center gap-3 rounded-[10px] px-3 py-2.5 hover:bg-raised/70">
                 <button
                   type="button"
                   aria-label={t.status === 'done' ? `Reopen ${t.title}` : `Complete ${t.title}`}
                   onClick={() => void move(t.id, t.status === 'done' ? 'todo' : 'done')}
                   className={cn(
-                    'grid size-5 shrink-0 cursor-default place-items-center rounded-[6px] border',
-                    t.status === 'done' ? 'border-verified bg-verified text-black' : 'border-border bg-background hover:border-foreground'
+                    'grid size-5 shrink-0 cursor-pointer place-items-center rounded-[6px]',
+                    t.status === 'done' ? 'bg-primary text-white' : 'bg-raised hover:bg-primary/25'
                   )}
                 >
                   {t.status === 'done' && <Check className="size-3" />}
@@ -194,10 +194,10 @@ export function Planner() {
 
       {/* Quick On-Time Reminders strip */}
       <div className="mt-5">
-        <div className="mb-2 flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-[0.08em] text-faint">
-          <BellRing className="size-3.5" /> On-time Reminders ({reminders.length})
+        <div className="mb-2 flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-[0.08em] text-faint">
+          <BellRing className="size-3.5 text-primary" /> On-time Reminders ({reminders.length})
         </div>
-        <div className="surface-highlight rounded-[12px] border border-border bg-card p-3">
+        <div className="surface-highlight rounded-[14px] bg-card p-3.5">
           <div className="flex flex-wrap items-center gap-2">
             <Input className="flex-1 min-w-[180px]" value={remText} onChange={(e) => setRemText(e.target.value)} placeholder="Remind me to…" aria-label="Reminder text" />
             <Input className="w-20" type="number" min={1} max={1440} value={remMins} onChange={(e) => setRemMins(e.target.value)} aria-label="Minutes from now" />
@@ -205,9 +205,9 @@ export function Planner() {
             <Button variant="secondary" onClick={addReminder}>Schedule</Button>
           </div>
           {reminders.length > 0 && (
-            <div className="mt-2.5 divide-y divide-border/70 border-t border-border/70 pt-2">
+            <div className="mt-3 space-y-1.5">
               {reminders.map((r) => (
-                <div key={r.id} className="flex items-center justify-between py-1.5 text-[12.5px]">
+                <div key={r.id} className="flex items-center justify-between rounded-[9px] bg-raised/60 px-3 py-2 text-[12.5px]">
                   <span className="truncate">{r.text}</span>
                   <div className="flex items-center gap-2 shrink-0">
                     <span className="tabular-nums text-[11.5px] text-faint">{new Date(r.at).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}</span>

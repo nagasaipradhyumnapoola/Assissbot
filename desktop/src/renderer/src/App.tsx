@@ -130,7 +130,8 @@ export default function App() {
   useEffect(() => serveCameraRequests(() => earcon.heard()), [])
 
   useEffect(() => window.assissbot.onNarration((n) => {
-    if (voice.state === 'listening' || voice.state === 'transcribing') return
+    setA11yNote(n.text)
+    if (n.handledNatively || voice.state === 'listening' || voice.state === 'transcribing') return
     void voice.speak(n.text, { localOnly: !!n.local })
   }), [voice.state, voice.speak])
 
@@ -174,13 +175,13 @@ export default function App() {
       <BackgroundFX />
       <div className="sr-only" aria-live="polite" role="status">{a11yNote}</div>
 
-      {/* Left Vertical Icon Rail */}
-      <aside className="relative z-10 flex w-[52px] shrink-0 flex-col items-center border-r border-border/60 bg-card/80 py-2.5 backdrop-blur-md" aria-label="Primary navigation">
-        <div className="drag mb-3 grid size-9 place-items-center rounded-[10px] bg-raised/90">
-          <Mark size={16} />
+      {/* Left Vertical Icon Rail — tonal black separation, zero noisy hairlines */}
+      <aside className="relative z-10 flex w-[56px] shrink-0 flex-col items-center bg-card/85 py-3" aria-label="Primary navigation">
+        <div className="drag mb-4 grid size-9 place-items-center">
+          <Mark size={22} />
         </div>
 
-        <nav className="flex flex-1 flex-col items-center gap-1.5" role="tablist" aria-label="Workspace sections">
+        <nav className="flex flex-1 flex-col items-center gap-2" role="tablist" aria-label="Workspace sections">
           {NAV_ITEMS.map(({ id, icon: Icon, label }, idx) => (
             <button
               key={id}
@@ -192,19 +193,18 @@ export default function App() {
               title={`${label} (${isMac ? '⌘' : 'Ctrl+'}${idx + 1})`}
               onClick={() => switchTab(id)}
               className={cn(
-                'pressable relative grid size-9 cursor-default place-items-center rounded-[10px] transition-colors',
+                'pressable relative grid size-9 cursor-pointer place-items-center rounded-[11px] transition-all',
                 tab === id
-                  ? 'bg-raised text-foreground'
-                  : 'text-faint hover:bg-raised/60 hover:text-foreground'
+                  ? 'bg-primary text-white shadow-[0_6px_18px_-4px_rgba(37,99,235,0.65)]'
+                  : 'text-faint hover:bg-raised hover:text-foreground'
               )}
             >
-              {tab === id && <span className="absolute -left-[8px] h-4 w-[2.5px] rounded-r-[2px] bg-foreground" aria-hidden />}
               <Icon className="size-[18px]" />
             </button>
           ))}
         </nav>
 
-        <div className="flex flex-col items-center gap-1.5">
+        <div className="flex flex-col items-center gap-2">
           <button
             type="button"
             aria-label={showLogStrip ? 'Hide live log drawer' : 'Show live log drawer'}
@@ -212,8 +212,8 @@ export default function App() {
             title="Toggle Live Log Strip"
             onClick={() => setShowLogStrip((v) => !v)}
             className={cn(
-              'pressable grid size-9 cursor-default place-items-center rounded-[10px] transition-colors',
-              showLogStrip ? 'bg-raised text-foreground' : 'text-faint hover:bg-raised/60 hover:text-foreground'
+              'pressable grid size-9 cursor-pointer place-items-center rounded-[11px] transition-colors',
+              showLogStrip ? 'bg-raised text-foreground' : 'text-faint hover:bg-raised hover:text-foreground'
             )}
           >
             <Terminal className="size-4" />
@@ -226,13 +226,12 @@ export default function App() {
             title="Settings"
             onClick={() => switchTab('settings')}
             className={cn(
-              'pressable relative grid size-9 cursor-default place-items-center rounded-[10px] transition-colors',
+              'pressable relative grid size-9 cursor-pointer place-items-center rounded-[11px] transition-all',
               tab === 'settings'
-                ? 'bg-raised text-foreground'
-                : 'text-faint hover:bg-raised/60 hover:text-foreground'
+                ? 'bg-primary text-white shadow-[0_6px_18px_-4px_rgba(37,99,235,0.65)]'
+                : 'text-faint hover:bg-raised hover:text-foreground'
             )}
           >
-            {tab === 'settings' && <span className="absolute -left-[8px] h-4 w-[2.5px] rounded-r-[2px] bg-foreground" aria-hidden />}
             <SettingsIcon className="size-[18px]" />
           </button>
         </div>
@@ -241,22 +240,21 @@ export default function App() {
       {/* Main Workspace Column */}
       <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         <header className={cn(
-          'drag flex h-10 shrink-0 items-center gap-2 border-b border-border/50 bg-background/60 backdrop-blur-md',
-          isMac ? 'pl-4 pr-3' : 'pl-4 pr-[144px]'
+          'drag flex h-11 shrink-0 items-center gap-2.5 bg-background/70 backdrop-blur-md',
+          isMac ? 'pl-5 pr-4' : 'pl-5 pr-[144px]'
         )}>
-          <span className="text-[13px] font-semibold tracking-[-0.01em]">{currentLabel}</span>
-          <span className="text-faint/60">·</span>
-          <span className="flex items-center gap-1.5 truncate text-[11.5px] font-medium text-muted">
-            {settings.mode === 'accessibility' && <span className="size-1.5 rounded-[2px] bg-verified" aria-hidden />}
+          <span className="font-[family-name:var(--font-editorial)] text-[15px] font-semibold tracking-[-0.01em]">{currentLabel}</span>
+          <span className="flex items-center gap-1.5 rounded-[7px] bg-card px-2 py-0.5 text-[11px] font-medium text-muted">
+            <span className={cn('size-1.5 rounded-[2px]', settings.mode === 'accessibility' ? 'bg-primary' : 'bg-faint')} aria-hidden />
             {settings.provider === 'sarvam' ? 'Sarvam' : 'FreeLLMAPI'}
-            {settings.mode === 'accessibility' ? ' · Screen Reader Ready' : ''}
+            {settings.mode === 'accessibility' ? ' · Screen Reader' : ''}
           </span>
 
-          <div className="no-drag ml-auto flex items-center gap-1">
+          <div className="no-drag ml-auto flex items-center gap-1.5">
             {tab === 'assistant' && agent.messages.length > 0 && (
               <button type="button" onClick={agent.reset} aria-label="New conversation"
-                className="pressable flex h-6 cursor-default items-center gap-1 rounded-[6px] bg-raised/80 px-2 text-[11px] font-medium text-muted hover:text-foreground">
-                <Plus className="size-3" />New
+                className="pressable flex h-7 cursor-pointer items-center gap-1 rounded-[8px] bg-card px-2.5 text-[11.5px] font-medium text-muted hover:bg-raised hover:text-foreground">
+                <Plus className="size-3.5" />New
               </button>
             )}
             <button
@@ -265,8 +263,8 @@ export default function App() {
               title={settings.dockPinned ? 'Unpin from top' : 'Pin always on top'}
               onClick={() => void window.assissbot.setPinned(!settings.dockPinned).then(setSettings)}
               className={cn(
-                'pressable grid size-6 cursor-default place-items-center rounded-[6px]',
-                settings.dockPinned ? 'bg-raised text-foreground' : 'text-faint hover:bg-raised/60 hover:text-foreground'
+                'pressable grid size-7 cursor-pointer place-items-center rounded-[8px]',
+                settings.dockPinned ? 'bg-primary text-white' : 'text-faint hover:bg-raised hover:text-foreground'
               )}
             >
               {settings.dockPinned ? <Pin className="size-3.5" /> : <PinOff className="size-3.5" />}
@@ -276,7 +274,7 @@ export default function App() {
               aria-label={settings.dockCompact ? 'Expand right panel' : 'Compact right panel'}
               title={settings.dockCompact ? 'Expand workspace' : 'Compact panel'}
               onClick={() => void window.assissbot.setCompact(!settings.dockCompact).then(setSettings)}
-              className="pressable grid size-6 cursor-default place-items-center rounded-[6px] text-faint hover:bg-raised/60 hover:text-foreground"
+              className="pressable grid size-7 cursor-pointer place-items-center rounded-[8px] text-faint hover:bg-raised hover:text-foreground"
             >
               {settings.dockCompact ? <PanelRightOpen className="size-3.5" /> : <PanelRightClose className="size-3.5" />}
             </button>
@@ -284,7 +282,7 @@ export default function App() {
         </header>
 
         {alertBanner && (
-          <div role="alert" aria-live="assertive" className="enter flex items-center gap-2.5 border-b border-awaiting/40 bg-awaiting/10 px-4 py-2 text-[12.5px]">
+          <div role="alert" aria-live="assertive" className="enter mx-5 mt-1 flex items-center gap-2.5 rounded-[12px] bg-awaiting/12 px-4 py-2.5 text-[12.5px]">
             <BellRing className="size-4 shrink-0 text-awaiting" />
             <div className="min-w-0 flex-1">
               <span className="font-semibold text-awaiting">{alertBanner.title}: </span>
@@ -292,7 +290,7 @@ export default function App() {
             </div>
             {alertBanner.link && (
               <button type="button" onClick={() => window.open(alertBanner.link, '_blank')}
-                className="rounded-[6px] bg-raised px-2 py-0.5 text-[11px] font-medium hover:opacity-90">
+                className="rounded-[7px] bg-primary px-2.5 py-1 text-[11px] font-medium text-white hover:opacity-90">
                 Join
               </button>
             )}
@@ -323,7 +321,7 @@ export default function App() {
         </main>
 
         {showLogStrip && (
-          <section aria-label="Live runtime log drawer" className="h-[144px] shrink-0 overflow-y-auto border-t border-border/60 bg-card/90 px-4 py-2 font-mono text-[11px] backdrop-blur-md">
+          <section aria-label="Live runtime log drawer" className="h-[144px] shrink-0 overflow-y-auto bg-card/95 px-5 py-2.5 font-mono text-[11px]">
             <div className="mb-1.5 flex items-center justify-between text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-faint">
               <span>Live Multi-Process Stream</span>
               <button type="button" onClick={() => switchTab('logs')} className="hover:text-foreground">Full Logs →</button>

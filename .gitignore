@@ -24,6 +24,7 @@ dist/
 # desktop
 desktop/.dev-secrets.json
 desktop/resources/helper/
+desktop/helper/assissbot-rs/target/
 desktop/dist/
 !desktop/build/
 !desktop/build/icon.ico

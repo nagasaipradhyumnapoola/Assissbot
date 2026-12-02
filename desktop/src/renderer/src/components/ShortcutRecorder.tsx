@@ -83,20 +83,20 @@ export function ShortcutRecorder({
           aria-pressed={recording}
           aria-label={recording ? 'Press your custom shortcut keys now, or press Escape to cancel' : `Record custom shortcut. Current shortcut: ${keys.join(' plus ') || 'None'}`}
           className={cn(
-            'pressable flex h-10 min-w-[210px] flex-1 cursor-default items-center justify-between gap-3 rounded-[10px] px-3.5 text-[13px] transition-colors',
+            'pressable flex h-10 min-w-[210px] flex-1 cursor-pointer items-center justify-between gap-3 rounded-[11px] px-3.5 text-[13px] transition-all',
             recording
-              ? 'border border-foreground bg-raised text-foreground'
-              : 'bg-background/90 text-foreground hover:bg-raised/80'
+              ? 'ring-2 ring-primary bg-primary/15 text-white'
+              : 'bg-raised text-foreground hover:bg-[#192338]'
           )}
         >
           <span className="flex items-center gap-2">
-            <Keyboard className="size-4 text-muted" aria-hidden />
-            <span>{recording ? 'Press shortcut keys… (Esc to cancel)' : keys.length ? 'Custom shortcut' : 'No shortcut set'}</span>
+            <Keyboard className={cn('size-4', recording ? 'text-primary' : 'text-muted')} aria-hidden />
+            <span>{recording ? 'Press shortcut keys… (Esc to cancel)' : keys.length ? 'Custom shortcut' : 'Click to record shortcut'}</span>
           </span>
           {!recording && keys.length > 0 && (
             <span className="flex items-center gap-1">
               {keys.map((k) => (
-                <kbd key={k} className="rounded-[5px] bg-raised px-1.5 py-0.5 font-sans text-[11px] font-medium text-foreground">{k}</kbd>
+                <kbd key={k} className="rounded-[6px] bg-primary px-2 py-0.5 font-sans text-[11px] font-semibold text-white">{k}</kbd>
               ))}
             </span>
           )}

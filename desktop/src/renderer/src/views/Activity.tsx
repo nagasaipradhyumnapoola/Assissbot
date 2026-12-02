@@ -47,8 +47,8 @@ function LiveLogsList() {
     <div>
       <div className="mb-4 flex items-end justify-between">
         <div>
-          <h1 className="text-[20px] font-semibold tracking-[-0.03em]">Live Logs</h1>
-          <p className="text-[12px] text-faint">Real-time multi-process stream: native helper, policy gate, calendar, mail, and reminders.</p>
+          <h1 className="font-[family-name:var(--font-editorial)] text-[24px] font-semibold tracking-[-0.02em]">Live Logs</h1>
+          <p className="text-[12px] text-faint">Real-time multi-process stream: Rust native engine, policy gate, calendar, mail, and reminders.</p>
         </div>
         {items.length > 0 && (
           <Button variant="ghost" size="sm" onClick={() => { void window.assissbot.clearLogs(); setItems([]) }}>
@@ -59,9 +59,9 @@ function LiveLogsList() {
       {items.length === 0 ? (
         <p className="mt-16 text-center text-[13px] text-faint">No runtime logs yet.</p>
       ) : (
-        <div className="surface-highlight divide-y divide-border overflow-hidden rounded-[12px] border border-border bg-card font-mono text-[11.5px]">
+        <div className="surface-highlight space-y-1 rounded-[14px] bg-card p-2 font-mono text-[11.5px]">
           {[...items].reverse().map((l) => (
-            <div key={l.id} className="flex items-start gap-3 px-3.5 py-2">
+            <div key={l.id} className="flex items-start gap-3 rounded-[9px] px-3 py-2 hover:bg-raised/50">
               <span className="shrink-0 tabular-nums text-faint">{new Date(l.at).toLocaleTimeString()}</span>
               <span className="w-16 shrink-0 uppercase text-muted">[{l.source}]</span>
               <div className="min-w-0 flex-1">

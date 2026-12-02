@@ -73,7 +73,7 @@ function createMain() {
     minWidth: 420,
     minHeight: 540,
     show: false,
-    backgroundColor: st.theme === 'light' ? '#ffffff' : '#09090b',
+    backgroundColor: st.theme === 'light' ? '#ffffff' : '#000000',
     title: 'Assissbot',
     icon: iconPath(),
     alwaysOnTop: !!st.dockPinned,
@@ -110,8 +110,24 @@ function createCompanion() {
   load(companion, 'companion')
 }
 
+function speakNative(text: string): boolean {
+  const clean = text.replace(/[*`#_]+/g, '').replace(/\[(.*?)\]\(.*?\)/g, '$1').trim().slice(0, 900)
+  if (!clean || process.env.ASSISSBOT_E2E) return false
+  const rate = getSettings().speechRate || 1
+  void call('speak', { text: clean, rate }).catch(() => undefined)
+  return true
+}
+
 function broadcast(channel: string, payload: unknown) {
-  for (const w of [main, companion]) if (w && !w.isDestroyed()) w.webContents.send(channel, payload)
+  let out = payload
+  if (channel === 'narration' && payload && typeof payload === 'object' && 'text' in payload) {
+    const n = payload as { text: string; important?: boolean; local?: boolean }
+    const st = getSettings()
+    if ((st.mode === 'accessibility' || st.voiceEngine === 'system' || n.local) && speakNative(n.text)) {
+      out = { ...n, handledNatively: true }
+    }
+  }
+  for (const w of [main, companion]) if (w && !w.isDestroyed()) w.webContents.send(channel, out)
 }
 
 // ── Camera (document reading) ────────────────────────────────────────────────
@@ -250,7 +266,7 @@ perception.on('delta', (d: import('@shared/types').ScreenDelta) => {
     const text = narrate({ fromVersion: 0, toVersion: 0, process: '', changes: pendingChanges }, max)
     pendingChanges = []
     broadcast('narration', { text, important: kept.some((c) => c.importance === 'high') })
-  }, 700)
+  }, 250)
 })
 
 function startNarrationLoop() {
@@ -261,13 +277,13 @@ function startNarrationLoop() {
     try {
       const w = await perception.windowInfo()
       const key = `${w.hwnd}|${w.title}`
-      const due = Date.now() - (perception.latest?.timestamp ?? 0) > 4000
+      const due = Date.now() - (perception.latest?.timestamp ?? 0) > 2500
       if (key !== lastWindowKey || due) {
         lastWindowKey = key
         await perception.refresh()
       }
     } catch { /* helper busy */ }
-  }, 1500)
+  }, 850)
 }
 
 // ── Hands-free: on-device wake word + spoken stop ──────────────────────────
@@ -292,6 +308,7 @@ helperEvents.on('wake', () => {
 helperEvents.on('stopWord', () => {
   if (!getSettings().handsFree) return
   agent.stop()
+  void call('stopSpeak').catch(() => undefined)
   broadcast('voice:stop', null)
 })
 helperEvents.on('restarted', () => {
@@ -325,7 +342,7 @@ function registerIpc() {
     logs.add('policy', 'warn', 'User declined pending action')
     void agent.run("No, don't do that.", emit)
   })
-  ipcMain.handle('agent:stop', () => agent.stop())
+  ipcMain.handle('agent:stop', () => { void call('stopSpeak').catch(() => undefined); agent.stop() })
   ipcMain.handle('agent:reset', () => agent.reset())
 
   ipcMain.handle('settings:get', () => settingsView())
@@ -525,6 +542,8 @@ function registerIpc() {
     const lang = lastLanguage ?? (st.voiceLanguage !== 'auto' ? st.voiceLanguage : 'en-IN')
     try { return await synthesize(String(text), lang) } catch { return null }
   })
+  ipcMain.handle('voice:speakNative', (_e, text: string) => speakNative(String(text)))
+  ipcMain.handle('voice:stopNative', () => { if (!process.env.ASSISSBOT_E2E) void call('stopSpeak').catch(() => undefined); return true })
 
   ipcMain.handle('hotkey:status', () => lastHotkeyStatus)
   ipcMain.handle('app:status', async () => ({ helper: await ping(), platform: process.platform, version: app.getVersion(), wake: wakeActive }))
