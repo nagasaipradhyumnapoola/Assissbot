@@ -93,6 +93,8 @@ jobs:
 
       - name: Typecheck, unit tests, and macOS build
         working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
         run: |
           npm run typecheck
           npm test

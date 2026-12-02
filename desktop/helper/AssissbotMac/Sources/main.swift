@@ -4,6 +4,7 @@ import AppKit
 import ApplicationServices
 import AVFoundation
 import CoreGraphics
+import Darwin
 import Foundation
 import Speech
 
@@ -110,7 +111,7 @@ private func collectElements(_ root: AXUIElement, maxCount: Int) -> [[String: An
                 "controlType": mapRole(role),
                 "name": label,
                 "value": value,
-                "automationId": axString(el, kAXIdentifierAttribute as CFString),
+                "automationId": axString(el, "AXIdentifier" as CFString),
                 "className": role,
                 "inWeb": role == "AXWebArea",
                 "bounds": bounds,
@@ -150,7 +151,7 @@ private func windowInfo(excludes: Set<Int>) -> [String: Any] {
     return ["hwnd": pid, "title": title, "process": (app.localizedName ?? "").lowercased(), "pid": pid]
 }
 
-private func observeScreen(excludes: Set<Int>, maxCount: Int, targetPid: Int) -> [String: Any] {
+private func observeScreen(excludes: Set<Int>, maxCount: Int, targetPid: Int) throws -> [String: Any] {
     guard AXIsProcessTrusted() else {
         throw NSError(domain: "AssissbotMac", code: 1, userInfo: [NSLocalizedDescriptionKey: "Grant Accessibility permission to Assissbot in System Settings → Privacy & Security → Accessibility."])
     }

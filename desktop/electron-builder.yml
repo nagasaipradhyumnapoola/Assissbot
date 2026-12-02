@@ -33,7 +33,6 @@ nsis:
 mac:
   category: public.app-category.productivity
   icon: resources/icon.png
-  hardenedRuntime: true
   gatekeeperAssess: false
   entitlements: build/entitlements.mac.plist
   entitlementsInherit: build/entitlements.mac.plist
