@@ -1,0 +1,66 @@
+name: Release Windows Installer
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Setup .NET 10 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Install desktop dependencies
+        working-directory: desktop
+        run: |
+          npm ci
+          node node_modules/electron/install.js
+
+      - name: Typecheck and unit tests
+        working-directory: desktop
+        run: |
+          npm run typecheck
+          npm test
+
+      - name: Build Windows NSIS installer
+        working-directory: desktop
+        run: npm run dist
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: pwsh
+        run: |
+          $pkg = Get-Content desktop/package.json -Raw | ConvertFrom-Json
+          $tag = if ("${{ github.ref_type }}" -eq "tag") { "${{ github.ref_name }}" } else { "v$($pkg.version)" }
+          $exe = Get-ChildItem desktop/dist/Assissbot-Setup-*.exe | Select-Object -First 1
+          if (-not $exe) { throw "Installer .exe not found in desktop/dist/" }
+          $assets = @($exe.FullName)
+          $blockmap = Get-ChildItem desktop/dist/Assissbot-Setup-*.exe.blockmap | Select-Object -First 1
+          if ($blockmap) { $assets += $blockmap.FullName }
+
+          gh release view $tag 2>$null | Out-Null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @assets --clobber
+          } else {
+            gh release create $tag @assets --title "Assissbot $tag" --generate-notes
+          }

@@ -25,3 +25,5 @@ dist/
 desktop/.dev-secrets.json
 desktop/resources/helper/
 desktop/dist/
+!desktop/build/
+!desktop/build/icon.ico
