@@ -145,15 +145,29 @@ function showMain(startVoice = false) {
   if (startVoice) main.webContents.send('voice:trigger')
 }
 
-function registerHotkey() {
+let lastHotkeyStatus: { ok: boolean; hotkey: string; error?: string } = { ok: false, hotkey: '' }
+
+function registerHotkey(): { ok: boolean; hotkey: string; error?: string } {
   globalShortcut.unregisterAll()
-  const key = getSettings().hotkey || 'Control+Shift+Space'
+  const key = getSettings().hotkey.trim()
+  if (!key) {
+    lastHotkeyStatus = { ok: false, hotkey: '', error: 'No shortcut configured.' }
+    return lastHotkeyStatus
+  }
   try {
-    globalShortcut.register(key, () => {
+    const ok = globalShortcut.register(key, () => {
       if (agent.busy) { agent.stop(); return }
       showMain(true)
     })
-  } catch { /* invalid accelerator */ }
+    lastHotkeyStatus = ok
+      ? { ok: true, hotkey: key }
+      : { ok: false, hotkey: key, error: `"${key}" is reserved by another app or the OS. Try another combination.` }
+  } catch {
+    lastHotkeyStatus = { ok: false, hotkey: key, error: `"${key}" is not a valid shortcut format.` }
+  }
+  if (!lastHotkeyStatus.ok) logs.add('system', 'warn', lastHotkeyStatus.error ?? 'Shortcut registration failed')
+  else logs.add('system', 'ok', `Global shortcut active: ${key}`)
+  return lastHotkeyStatus
 }
 
 function createTray() {
@@ -318,7 +332,7 @@ function registerIpc() {
   ipcMain.handle('settings:update', (_e, patch: Partial<Settings>) => {
     const before = getSettings().hotkey
     updateSettings(patch)
-    if (patch.hotkey && patch.hotkey !== before) registerHotkey()
+    if (typeof patch.hotkey === 'string' && patch.hotkey !== before) registerHotkey()
     if (typeof patch.handsFree === 'boolean') void setHandsFree(patch.handsFree)
     if (typeof patch.startAtLogin === 'boolean' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: patch.startAtLogin, args: ['--hidden'] })
     if (typeof patch.dockPinned === 'boolean' && main) main.setAlwaysOnTop(patch.dockPinned)
@@ -512,6 +526,7 @@ function registerIpc() {
     try { return await synthesize(String(text), lang) } catch { return null }
   })
 
+  ipcMain.handle('hotkey:status', () => lastHotkeyStatus)
   ipcMain.handle('app:status', async () => ({ helper: await ping(), platform: process.platform, version: app.getVersion(), wake: wakeActive }))
   ipcMain.handle('voice:state', (_e, state: string) => {
     for (const w of [companion]) if (w && !w.isDestroyed()) w.webContents.send('voice:state', state)

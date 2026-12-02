@@ -61,7 +61,7 @@ export function CalendarView() {
           <Button variant="secondary" onClick={sync} disabled={syncing}>
             <RefreshCw className={cn('size-3.5', syncing && 'animate-spin')} />{syncing ? 'Syncing…' : 'Sync'}
           </Button>
-          <Button onClick={() => setAdding((v) => !v)} className="bg-accent text-accent-foreground hover:opacity-90">
+          <Button onClick={() => setAdding((v) => !v)}>
             <Plus className="size-4" />Schedule
           </Button>
         </div>

@@ -9,17 +9,17 @@ import { cn } from '@/lib/utils'
 type ViewMode = 'board' | 'list' | 'timeline' | 'due'
 
 const COLUMNS: { id: TaskStatus; label: string; bar: string }[] = [
-  { id: 'todo', label: 'To do', bar: 'bg-sky-400' },
+  { id: 'todo', label: 'To do', bar: 'bg-faint' },
   { id: 'in_progress', label: 'In progress', bar: 'bg-awaiting' },
   { id: 'done', label: 'Done', bar: 'bg-verified' }
 ]
 
 const TAG_TONE: Record<string, string> = {
-  Mail: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
-  Calendar: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
-  Meeting: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-  Agent: 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30',
-  Task: 'bg-raised text-muted border-border'
+  Mail: 'bg-raised text-foreground',
+  Calendar: 'bg-raised text-foreground',
+  Meeting: 'bg-raised text-foreground',
+  Agent: 'bg-raised text-muted',
+  Task: 'bg-raised text-muted'
 }
 
 export function Planner() {
@@ -84,7 +84,7 @@ export function Planner() {
           <h1 className="text-[20px] font-semibold tracking-[-0.03em]">Planner</h1>
           <p className="text-[12px] text-faint">Tasks from you, Mail, Calendar, and Assissbot — with on-time reminders.</p>
         </div>
-        <Button onClick={() => setAdding((v) => !v)} className="bg-accent text-accent-foreground hover:opacity-90">
+        <Button onClick={() => setAdding((v) => !v)}>
           <Plus className="size-4" />New task
         </Button>
       </div>
@@ -123,7 +123,7 @@ export function Planner() {
           {COLUMNS.map((col) => {
             const items = tasks.filter((t) => t.status === col.id)
             return (
-              <div key={col.id} className="flex flex-col rounded-[12px] border border-border bg-card/70 p-3">
+              <div key={col.id} className="flex flex-col rounded-[12px] bg-card/70 p-3">
                 <div className="mb-3 flex items-center gap-2">
                   <span className={cn('h-3.5 w-[3px] rounded-[2px]', col.bar)} aria-hidden />
                   <span className="text-[13px] font-semibold">{col.label}</span>
@@ -231,7 +231,7 @@ function TaskCard({ task: t, onMove, onDelete }: { task: PlannerTask; onMove: (i
   const nextLabel = t.status === 'todo' ? 'Start' : t.status === 'in_progress' ? 'Finish' : 'Reopen'
   const doneCount = t.checklist.filter((c) => c.done).length
   return (
-    <div className="surface-highlight rounded-[10px] border border-border bg-raised/70 p-3 transition-colors hover:border-foreground/30">
+    <div className="surface-highlight rounded-[10px] bg-raised/75 p-3 transition-colors hover:bg-raised">
       {t.dueAt && (
         <div className="mb-1.5 flex items-center gap-1 text-[11px] tabular-nums text-faint">
           <Clock className="size-3" />
@@ -242,19 +242,19 @@ function TaskCard({ task: t, onMove, onDelete }: { task: PlannerTask; onMove: (i
       {t.description && <p className="mt-1 line-clamp-2 text-[11.5px] text-muted">{t.description}</p>}
       <div className="mt-2.5 flex flex-wrap items-center gap-1.5">
         {t.tags.map((tg) => (
-          <span key={tg} className={cn('rounded-[5px] border px-1.5 py-0.5 text-[10.5px] font-medium', TAG_TONE[tg] ?? TAG_TONE.Task)}>
+          <span key={tg} className={cn('rounded-[5px] px-1.5 py-0.5 text-[10.5px] font-medium', TAG_TONE[tg] ?? TAG_TONE.Task)}>
             {tg}
           </span>
         ))}
       </div>
-      <div className="mt-3 flex items-center justify-between border-t border-border/70 pt-2 text-[11px] text-faint">
+      <div className="mt-3 flex items-center justify-between border-t border-border/50 pt-2 text-[11px] text-faint">
         <span className="flex items-center gap-1">
           <CheckSquare className="size-3" />
           {t.checklist.length ? `${doneCount}/${t.checklist.length}` : t.source}
         </span>
         <div className="flex items-center gap-1.5">
           <button type="button" onClick={() => onMove(t.id, nextStatus)}
-            className="rounded-[5px] border border-border bg-card px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-background">
+            className="rounded-[5px] bg-card px-2 py-0.5 text-[11px] font-medium text-foreground hover:bg-background">
             {nextLabel}
           </button>
           <button type="button" aria-label={`Delete ${t.title}`} onClick={() => onDelete(t.id)}

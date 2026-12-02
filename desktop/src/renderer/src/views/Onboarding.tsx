@@ -4,6 +4,8 @@ import type { SettingsView } from '@shared/types'
 import { Button } from '@/components/ui/button'
 import { Field, Input } from '@/components/ui/input'
 import { Mark } from '@/components/Mark'
+import { ShortcutRecorder } from '@/components/ShortcutRecorder'
+import { BackgroundFX } from '@/components/BackgroundFX'
 import { LANGUAGES } from './Settings'
 import { cn } from '@/lib/utils'
 
@@ -17,6 +19,7 @@ export function Onboarding({ settings, onDone, speak }: { settings: SettingsView
   const [mode, setMode] = useState(settings.mode)
   const [lang, setLang] = useState(settings.voiceLanguage)
   const [name, setName] = useState(settings.userName)
+  const [hotkey, setHotkey] = useState(settings.hotkey)
   const [freeKey, setFreeKey] = useState('')
   const [sarvamKey, setSarvamKey] = useState('')
   const idx = ORDER.indexOf(step)
@@ -28,7 +31,7 @@ export function Onboarding({ settings, onDone, speak }: { settings: SettingsView
         welcome: 'Welcome to Assissbot.',
         mode: 'Choose how you will use Assissbot. Accessibility mode is selected. Press Tab to reach Continue.',
         language: 'Choose your language. Auto detects what you speak.',
-        name: 'What should I call you? Type a name, or continue.',
+        name: 'What should I call you, and what keyboard shortcut would you like? Press Tab to navigate.',
         provider: 'Last step. Add your AI keys, or continue if they are already set.'
       }[to])
     }
@@ -37,21 +40,22 @@ export function Onboarding({ settings, onDone, speak }: { settings: SettingsView
   const finish = async () => {
     if (freeKey.trim()) await window.assissbot.setSecret('freeLlmKey', freeKey)
     if (sarvamKey.trim()) await window.assissbot.setSecret('sarvamKey', sarvamKey)
-    const s = await window.assissbot.updateSettings({ mode, voiceLanguage: lang, userName: name.trim(), onboarded: true, speakReplies: true })
-    if (mode === 'accessibility') speak('You are all set. Press Control Shift Space from any app and tell me what you need.')
+    const s = await window.assissbot.updateSettings({ mode, voiceLanguage: lang, userName: name.trim(), hotkey, onboarded: true, speakReplies: true })
+    if (mode === 'accessibility') speak(`You are all set. Say Hey Bot${hotkey ? ` or press ${hotkey}` : ''} from any app.`)
     onDone(s)
   }
 
   return (
-    <div className="app-backdrop flex h-full flex-col">
-      <header className={cn('drag flex h-10 shrink-0 items-center gap-2 border-b border-border/60', isMac ? 'pl-20 pr-4' : 'pl-4 pr-[144px]')}>
+    <div className="relative flex h-full flex-col bg-background">
+      <BackgroundFX />
+      <header className={cn('drag relative z-10 flex h-10 shrink-0 items-center gap-2 border-b border-border/50', isMac ? 'pl-20 pr-4' : 'pl-4 pr-[144px]')}>
         <Mark size={14} />
         <span className="text-[13px] font-semibold tracking-[-0.01em]">Assissbot</span>
         <span className="text-border">·</span>
         <span className="text-[11.5px] font-medium text-muted">Setup</span>
       </header>
 
-      <div className="flex min-h-0 flex-1 flex-col px-6 pb-6 pt-6">
+      <div className="relative z-10 flex min-h-0 flex-1 flex-col px-6 pb-6 pt-6">
         {step !== 'welcome' && (
           <div className="mb-6 flex gap-1.5" aria-hidden>
             {ORDER.slice(1).map((s, i) => (
@@ -63,11 +67,11 @@ export function Onboarding({ settings, onDone, speak }: { settings: SettingsView
         <div key={step} className="enter min-h-0 flex-1 overflow-y-auto">
           {step === 'welcome' && (
             <div className="flex h-full flex-col items-center justify-center text-center">
-              <div className="surface-highlight grid size-16 place-items-center rounded-[14px] border border-border bg-card shadow-[0_0_40px_var(--sheen)]">
+              <div className="surface-highlight grid size-16 place-items-center rounded-[14px] bg-card shadow-[0_0_40px_var(--sheen)]">
                 <Mark size={30} />
               </div>
               <div className="mt-5 text-[12px] font-medium uppercase tracking-[0.12em] text-faint">Assissbot</div>
-              <h1 className="mt-2 font-[family-name:var(--font-display)] text-[42px] font-semibold leading-[1.04] tracking-[-0.04em]">
+              <h1 className="mt-2 font-[family-name:var(--font-editorial)] text-[42px] font-semibold leading-[1.04] tracking-[-0.02em]">
                 Say it.<br />It's done.
               </h1>
               <p className="mt-4 max-w-[300px] text-[14px] leading-6 text-muted">
@@ -106,10 +110,14 @@ export function Onboarding({ settings, onDone, speak }: { settings: SettingsView
           )}
 
           {step === 'name' && (
-            <>
-              <Title t="What should I call you?" s="Optional. Used only on this PC to greet you." />
+            <div className="space-y-5">
+              <Title t="Personalize & set your shortcut" s="Optional name, plus choose your own keyboard shortcut to wake Assissbot." />
               <Field label="Your name"><Input autoFocus value={name} onChange={(e) => setName(e.target.value)} /></Field>
-            </>
+              <div>
+                <div className="mb-1.5 text-[12px] font-medium text-muted">Activation shortcut</div>
+                <ShortcutRecorder value={hotkey} onSave={async (next) => { setHotkey(next); await window.assissbot.updateSettings({ hotkey: next }) }} />
+              </div>
+            </div>
           )}
 
           {step === 'provider' && (

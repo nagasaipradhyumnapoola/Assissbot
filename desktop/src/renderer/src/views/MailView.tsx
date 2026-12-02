@@ -59,7 +59,7 @@ export function MailView() {
         </div>
         <div className="flex items-center gap-2">
           <Button variant="secondary" onClick={() => setComposing((v) => !v)}><Send className="size-3.5" />Compose</Button>
-          <Button onClick={sync} disabled={syncing} className="bg-accent text-accent-foreground hover:opacity-90">
+          <Button onClick={sync} disabled={syncing}>
             <RefreshCw className={cn('size-3.5', syncing && 'animate-spin')} />{syncing ? 'Syncing…' : 'Sync Mail'}
           </Button>
         </div>
@@ -116,7 +116,7 @@ export function MailView() {
                       key={i}
                       type="button"
                       onClick={() => void addMeeting(mt.title, mt.startAt, mt.meetingLink)}
-                      className="flex cursor-default items-center gap-1.5 rounded-[7px] border border-violet-500/30 bg-violet-500/15 px-2.5 py-1 text-[11.5px] font-medium text-violet-300 hover:opacity-90"
+                      className="flex cursor-default items-center gap-1.5 rounded-[7px] bg-raised px-2.5 py-1 text-[11.5px] font-medium text-foreground hover:opacity-90"
                     >
                       <CalendarPlus className="size-3.5" />Add meeting ({new Date(mt.startAt).toLocaleDateString()})
                     </button>
@@ -126,7 +126,7 @@ export function MailView() {
                       key={i}
                       type="button"
                       onClick={() => void addTask(t.title, t.dueAt)}
-                      className="flex cursor-default items-center gap-1.5 rounded-[7px] border border-sky-500/30 bg-sky-500/15 px-2.5 py-1 text-[11.5px] font-medium text-sky-300 hover:opacity-90"
+                      className="flex cursor-default items-center gap-1.5 rounded-[7px] bg-raised px-2.5 py-1 text-[11.5px] font-medium text-muted hover:text-foreground"
                     >
                       <ListPlus className="size-3.5" />Add task: {t.title.slice(0, 40)}
                     </button>

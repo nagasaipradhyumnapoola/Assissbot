@@ -56,16 +56,20 @@ async function runElectronE2E() {
     const roundedFullCount = await page.locator('.rounded-full').count()
     assert.equal(roundedFullCount, 0, 'Expected 0 rounded-full elements')
 
-    // 3) Onboarding flow
+    // 3) Onboarding flow + custom user shortcut capture
     await page.getByRole('button', { name: 'Get started' }).click()
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.getByLabel('Your name').fill('Alex')
+    // Test user-defined shortcut recording via keyboard capture
+    await page.getByRole('button', { name: /Record custom shortcut/i }).click()
+    await page.keyboard.press('Control+Alt+K')
+    await page.getByText(/Control\+Alt\+K/i).waitFor({ timeout: 5000 })
     await page.getByRole('button', { name: 'Continue' }).click()
     await page.getByRole('button', { name: 'Start using Assissbot' }).click()
 
     await page.getByRole('heading', { name: /Good (morning|afternoon|evening), Alex\./ }).waitFor({ timeout: 10000 })
-    console.log('   ✓ Onboarding flow and personalized Assistant greeting verified')
+    console.log('   ✓ Onboarding flow, custom shortcut capture (Control+Alt+K), and greeting verified')
 
     // 4) Pin & Compact dock controls
     await page.getByRole('button', { name: /Pin floating panel/i }).click()
@@ -141,14 +145,21 @@ async function runElectronE2E() {
     await page.getByRole('heading', { name: 'Live Logs' }).waitFor()
     console.log('   ✓ Mail view, Live Log drawer & multi-process logs verified')
 
-    // 9) Accessibility mode + theme switching
+    // 9) Accessibility mode, screen-reader labels audit & theme switching
     await page.getByRole('tab', { name: /^Settings/i }).click()
     await page.getByRole('tab', { name: 'Accessibility' }).click()
+    const unlabelled = await page.evaluate(() => {
+      const btns = [...document.querySelectorAll('button')]
+      return btns.filter((b) => !(b.getAttribute('aria-label') || b.textContent?.trim())).length
+    })
+    assert.equal(unlabelled, 0, 'Every button must have an accessible name for screen readers')
+    const liveCount = await page.locator('[aria-live]').count()
+    assert(liveCount >= 1, 'Live regions must be present for screen-reader announcements')
     await page.getByRole('tab', { name: 'High contrast' }).click()
     const hasContrast = await page.evaluate(() => document.documentElement.classList.contains('contrast'))
     assert.equal(hasContrast, true, 'High contrast class should be active')
     await page.getByRole('tab', { name: 'Dark' }).click()
-    console.log('   ✓ Accessibility mode & theme switching verified')
+    console.log('   ✓ Accessibility mode, screen-reader labels & theme switching verified')
   } finally {
     await app.close()
   }

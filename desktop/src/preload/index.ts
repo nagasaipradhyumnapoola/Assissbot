@@ -107,6 +107,7 @@ const api = {
   onVoiceState: (cb: (s: string) => void) => on('voice:state', cb),
   onNarration: (cb: (n: { text: string; important: boolean; local?: boolean }) => void) => on('narration', cb),
 
+  hotkeyStatus: (): Promise<{ ok: boolean; hotkey: string; error?: string }> => ipcRenderer.invoke('hotkey:status'),
   status: (): Promise<{ helper: boolean; platform: string; version: string; wake: boolean }> => ipcRenderer.invoke('app:status'),
   openMain: () => ipcRenderer.invoke('app:openMain'),
   hideCompanion: () => ipcRenderer.invoke('app:hideCompanion')

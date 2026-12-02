@@ -13,11 +13,12 @@ export type LocalCommand =
 const norm = (s: string) =>
   s.toLowerCase()
     .replace(/[.!?,।]+/g, ' ')
+    .replace(/^(?:hey|ok|okay|hello)\s+(?:assissbot|bot)\b/i, ' ')
     .replace(/\b(please|pls|plz|assissbot|hey|ok|okay|now|just|kripya|zara)\b/g, ' ')
     .replace(/\s+/g, ' ')
     .trim()
 
-const STOP = /^(stop|cancel|stop it|cancel it|stop that|abort|quit|ruko|ruk jao|band karo|bas|rukiye|aapu|aagu|niruthu|aapandi)$/
+const STOP = /^(stop|stop bot|bot stop|cancel bot|cancel|stop it|cancel it|stop that|abort|quit|ruko|ruk jao|band karo|bas|rukiye|aapu|aagu|niruthu|aapandi)$/
 const REPEAT = /^(repeat|repeat that|say that again|again|phir se bolo|dobara bolo|fir se|malli cheppu|marupadiyum sollu)$/
 const BACK = /^(go back|back|wapas|peeche|wapas jao|venakki|pinnadi)$/
 const HOME = /^(go home|home|show desktop|desktop|go to desktop|minimize everything)$/

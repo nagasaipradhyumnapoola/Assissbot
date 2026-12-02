@@ -6,11 +6,11 @@ import { Input } from '@/components/ui/input'
 import { cn } from '@/lib/utils'
 
 const EXT_COLOR: Record<string, string> = {
-  DIR: 'bg-raised text-foreground border-border',
-  MD: 'bg-violet-500/15 text-violet-300 border-violet-500/30',
-  TXT: 'bg-sky-500/15 text-sky-300 border-sky-500/30',
-  JSON: 'bg-amber-500/15 text-amber-300 border-amber-500/30',
-  PDF: 'bg-rose-500/15 text-rose-300 border-rose-500/30'
+  DIR: 'bg-raised text-foreground',
+  MD: 'bg-raised text-foreground',
+  TXT: 'bg-raised text-muted',
+  JSON: 'bg-raised text-muted',
+  PDF: 'bg-raised text-foreground'
 }
 
 export function VaultView() {
@@ -86,7 +86,7 @@ export function VaultView() {
         </div>
         <div className="flex items-center gap-2">
           <Button variant="secondary" onClick={() => setCreating('folder')}><FolderPlus className="size-3.5" />Create folder</Button>
-          <Button onClick={() => setCreating('file')} className="bg-accent text-accent-foreground hover:opacity-90">
+          <Button onClick={() => setCreating('file')}>
             <Plus className="size-4" />New note
           </Button>
         </div>
@@ -116,11 +116,11 @@ export function VaultView() {
       {folders.length > 0 && (
         <div className="mb-4 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
           {folders.map((f) => (
-            <div key={f.relPath} className="group surface-highlight relative rounded-[12px] border border-border bg-card p-3 transition-colors hover:bg-raised">
+            <div key={f.relPath} className="group surface-highlight relative rounded-[12px] bg-card/85 p-3 transition-colors hover:bg-raised">
               <button type="button" onClick={() => openDir(f.relPath)} className="block w-full cursor-default text-left">
                 <div className="mb-2.5 flex items-center justify-between">
                   <Folder className="size-7 text-muted group-hover:text-foreground" />
-                  <span className="rounded-[5px] border border-border bg-background px-1.5 py-0.5 text-[10px] font-medium text-faint">DIR</span>
+                  <span className="rounded-[5px] bg-background/80 px-1.5 py-0.5 text-[10px] font-medium text-faint">DIR</span>
                 </div>
                 <div className="truncate text-[13px] font-medium">{f.name}</div>
               </button>
@@ -149,7 +149,7 @@ export function VaultView() {
             {files.map((f) => (
               <div key={f.relPath} className="grid grid-cols-12 items-center px-4 py-2.5 text-[12.5px] hover:bg-raised/60">
                 <button type="button" onClick={() => void openFile(f.relPath)} className="col-span-6 flex min-w-0 cursor-default items-center gap-2.5 text-left">
-                  <span className={cn('grid size-7 shrink-0 place-items-center rounded-[7px] border text-[10px] font-semibold', EXT_COLOR[f.ext] ?? EXT_COLOR.TXT)}>
+                  <span className={cn('grid size-7 shrink-0 place-items-center rounded-[7px] text-[10px] font-semibold', EXT_COLOR[f.ext] ?? EXT_COLOR.TXT)}>
                     {f.ext.slice(0, 3)}
                   </span>
                   <div className="min-w-0">
@@ -177,7 +177,7 @@ export function VaultView() {
         <div className="enter surface-highlight mt-4 rounded-[12px] border border-border bg-card p-3.5">
           <div className="mb-2 flex items-center justify-between">
             <div className="flex items-center gap-2 text-[13px] font-medium">
-              <FileText className="size-4 text-accent" />{selected.path}
+              <FileText className="size-4 text-foreground" />{selected.path}
             </div>
             <div className="flex items-center gap-2">
               <Button variant="secondary" size="sm" onClick={() => setSelected(null)}>Close</Button>

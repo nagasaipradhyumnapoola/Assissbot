@@ -302,5 +302,7 @@ describe('Personal parsers & cross-platform policy', () => {
     expect(classify('screen', { action: 'key', keys: 'Command+C' }, { process: 'safari' })).toBe('reversible')
     expect(isSensitive('terminal', 'zsh')).toBe(true)
     expect(isPrivate('keychain access', 'Passwords')).toBe(true)
+    expect(match('hey bot open notepad')).toEqual({ kind: 'open', app: 'Notepad' })
+    expect(match('stop bot')).toEqual({ kind: 'stop' })
   })
 })

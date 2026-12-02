@@ -7,6 +7,7 @@ import { Field, Input } from '@/components/ui/input'
 import { Segmented } from '@/components/ui/segmented'
 import { Slider } from '@/components/ui/slider'
 import { Switch } from '@/components/ui/switch'
+import { ShortcutRecorder } from '@/components/ShortcutRecorder'
 import { cn } from '@/lib/utils'
 
 export const LANGUAGES: [string, string][] = [
@@ -145,7 +146,7 @@ export function Settings({ settings, onChange }: { settings: SettingsView; onCha
             {gStatus && <p className="text-[12px] text-muted">{gStatus}</p>}
             <div className="flex flex-wrap gap-2">
               <Button variant="secondary" onClick={saveGoogle}>Save Calendar settings</Button>
-              <Button onClick={connectGoogle} className="bg-accent text-accent-foreground hover:opacity-90">Connect Google</Button>
+              <Button onClick={connectGoogle}>Connect Google</Button>
             </div>
           </div>
 
@@ -237,14 +238,13 @@ export function Settings({ settings, onChange }: { settings: SettingsView; onCha
             <Slider value={[s.speechRate]} min={0.6} max={1.8} step={0.1} onValueChange={([v]) => update({ speechRate: v })} />
           </div>
           <div className="space-y-3 border-t border-border pt-3">
-            <Toggle title="Hands-free" sub={'Say “Hey Assissbot” any time, or “stop”. Detected locally.'} checked={s.handsFree} onChange={(v) => update({ handsFree: v })} />
+            <Toggle title="Hands-free" sub={'Say “Hey Bot” or “Hey Assissbot” any time, or “Stop Bot”. Detected locally.'} checked={s.handsFree} onChange={(v) => update({ handsFree: v })} />
             <Toggle title="Speak replies" sub="Read answers aloud" checked={s.speakReplies} onChange={(v) => update({ speakReplies: v })} />
             <Toggle title="Start at sign-in" sub="Opens hidden in the tray at login, already listening." checked={s.startAtLogin} onChange={(v) => update({ startAtLogin: v })} />
           </div>
           <div className="border-t border-border pt-3">
-            <Field label="Push-to-talk shortcut" hint="Works from any app. Pressing it while Assissbot is working stops it.">
-              <Input defaultValue={s.hotkey} onBlur={(e) => update({ hotkey: e.target.value.trim() || 'Control+Shift+Space' })} />
-            </Field>
+            <div className="mb-1.5 text-[12px] font-medium text-muted">Your activation shortcut</div>
+            <ShortcutRecorder value={s.hotkey} onSave={async (hotkey) => { await update({ hotkey }) }} />
           </div>
         </Card>
       </section>

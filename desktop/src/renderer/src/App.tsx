@@ -13,6 +13,7 @@ import { Activity } from '@/views/Activity'
 import { Settings } from '@/views/Settings'
 import { Onboarding } from '@/views/Onboarding'
 import { Mark } from '@/components/Mark'
+import { BackgroundFX } from '@/components/BackgroundFX'
 import { useAgent } from '@/hooks/useAgent'
 import { useVoice } from '@/hooks/useVoice'
 import { applyTheme, cn } from '@/lib/utils'
@@ -38,6 +39,7 @@ export default function App() {
   const [showLogStrip, setShowLogStrip] = useState(false)
   const [liveLogs, setLiveLogs] = useState<LiveLogEntry[]>([])
   const [alertBanner, setAlertBanner] = useState<{ title: string; body: string; link?: string } | null>(null)
+  const [a11yNote, setA11yNote] = useState('')
   const settingsRef = useRef<SettingsView | null>(null)
   settingsRef.current = settings
 
@@ -68,24 +70,47 @@ export default function App() {
     const handsFree = !!s?.handsFree || s?.mode === 'accessibility'
     if (!s?.speakReplies && !handsFree) return
     const p = pendingRef.current
-    void voice.speak(p ? `${reply} To confirm: ${p.headline}. Say: confirm ${p.code.split('').join(' ')}. Or say no.` : reply)
+    void voice.speak(p ? `${reply} Permission needed: ${p.headline}. Say confirm ${p.code.split('').join(' ')}, or say no.` : reply)
   })
   pendingRef.current = agent.pending
 
   const startListening = useCallback(() => { earcon.listening(); void voice.start() }, [voice.start])
 
-  useEffect(() => window.assissbot.onVoiceTrigger((p) => { if (p?.source !== 'wake') setTab('assistant'); startListening() }), [startListening])
+  // Shortcut / wake word trigger: toggles cleanly (stop if already listening/speaking, else listen).
+  useEffect(() => window.assissbot.onVoiceTrigger((p) => {
+    if (p?.source !== 'wake') setTab('assistant')
+    if (voice.state === 'listening') { voice.stopListening(); return }
+    if (voice.state === 'speaking' || agent.phase === 'understanding' || agent.phase === 'executing') {
+      agent.stop(); voice.stopSpeaking(); return
+    }
+    startListening()
+  }), [startListening, voice, agent])
+
   useEffect(() => window.assissbot.onVoiceStop(() => { voice.stopSpeaking(); voice.stopListening(); earcon.stopped() }), [voice])
   useEffect(() => { void window.assissbot.reportVoiceState(voice.state) }, [voice.state])
 
+  // Always ready for permission replies & follow-up questions in hands-free / accessibility mode.
   const prevVoice = useRef(voice.state)
   useEffect(() => {
     const was = prevVoice.current
     prevVoice.current = voice.state
     const s = settingsRef.current
-    if (!s?.handsFree || was !== 'speaking' || voice.state !== 'idle') return
+    const autoListen = !!s?.handsFree || s?.mode === 'accessibility'
+    if (!autoListen || was !== 'speaking' || voice.state !== 'idle') return
     if (agent.pending || lastReplyRef.current.trim().endsWith('?')) startListening()
   }, [voice.state, agent.pending, startListening])
+
+  // If a permission card arrives while speech is muted, still announce for screen readers & ready mic in hands-free.
+  useEffect(() => {
+    if (!agent.pending) return
+    setA11yNote(`Permission requested: ${agent.pending.headline}. Say confirm ${agent.pending.code} or press Confirm.`)
+    const s = settingsRef.current
+    if ((s?.handsFree || s?.mode === 'accessibility') && !s?.speakReplies && voice.state === 'idle') {
+      const t = setTimeout(() => startListening(), 250)
+      return () => clearTimeout(t)
+    }
+    return undefined
+  }, [agent.pending, startListening, voice.state])
 
   useEffect(() => {
     const s = settingsRef.current
@@ -97,7 +122,8 @@ export default function App() {
     if (!settings || announced.current || !settings.onboarded) return
     announced.current = true
     if (settings.mode === 'accessibility' || settings.handsFree) {
-      void voice.speak(settings.handsFree ? 'Assissbot is ready. Say "Hey Assissbot" any time.' : 'Assissbot is ready.')
+      const sc = settings.hotkey ? ` or press ${settings.hotkey}` : ''
+      void voice.speak(`Assissbot is ready. Say "Hey Bot"${sc} any time.`)
     }
   }, [settings, voice.speak])
 
@@ -118,6 +144,12 @@ export default function App() {
 
   const stopAll = useCallback(() => { agent.stop(); voice.stopSpeaking(); voice.stopListening() }, [agent, voice])
 
+  const switchTab = useCallback((next: Tab) => {
+    setTab(next)
+    const label = [...NAV_ITEMS, { id: 'settings' as const, label: 'Settings' }].find((x) => x.id === next)?.label ?? next
+    setA11yNote(`Opened ${label}`)
+  }, [])
+
   // Keyboard shortcuts: Esc = stop, Ctrl/Cmd+1..7 = switch workspace section
   useEffect(() => {
     const order: Tab[] = ['assistant', 'planner', 'mail', 'calendar', 'vault', 'logs', 'settings']
@@ -125,23 +157,26 @@ export default function App() {
       if (e.key === 'Escape') { stopAll(); return }
       if ((e.ctrlKey || e.metaKey) && e.key >= '1' && e.key <= '7') {
         e.preventDefault()
-        setTab(order[Number(e.key) - 1])
+        switchTab(order[Number(e.key) - 1])
       }
     }
     window.addEventListener('keydown', h)
     return () => window.removeEventListener('keydown', h)
-  }, [stopAll])
+  }, [stopAll, switchTab])
 
-  if (!settings) return <div className="app-backdrop grid h-full place-items-center"><Mark size={36} /></div>
+  if (!settings) return <div className="relative grid h-full place-items-center"><BackgroundFX /><Mark size={36} className="relative z-10" /></div>
   if (!settings.onboarded) return <Onboarding settings={settings} onDone={setSettings} speak={(t) => void voice.speak(t)} />
 
   const currentLabel = [...NAV_ITEMS, { id: 'settings' as const, label: 'Settings' }].find((x) => x.id === tab)?.label ?? 'Assissbot'
 
   return (
-    <div className="app-backdrop flex h-full overflow-hidden">
-      {/* Left Vertical Icon Rail (Screenshots #1 & #2 inspo) */}
-      <aside className="flex w-[54px] shrink-0 flex-col items-center border-r border-border bg-card py-2.5" aria-label="Primary rail">
-        <div className="drag mb-3 grid size-9 place-items-center rounded-[10px] border border-border bg-raised">
+    <div className="relative flex h-full overflow-hidden bg-background text-foreground">
+      <BackgroundFX />
+      <div className="sr-only" aria-live="polite" role="status">{a11yNote}</div>
+
+      {/* Left Vertical Icon Rail */}
+      <aside className="relative z-10 flex w-[52px] shrink-0 flex-col items-center border-r border-border/60 bg-card/80 py-2.5 backdrop-blur-md" aria-label="Primary navigation">
+        <div className="drag mb-3 grid size-9 place-items-center rounded-[10px] bg-raised/90">
           <Mark size={16} />
         </div>
 
@@ -155,15 +190,15 @@ export default function App() {
               aria-current={tab === id ? 'page' : undefined}
               aria-label={`${label} (${isMac ? 'Cmd' : 'Ctrl'}+${idx + 1})`}
               title={`${label} (${isMac ? '⌘' : 'Ctrl+'}${idx + 1})`}
-              onClick={() => setTab(id)}
+              onClick={() => switchTab(id)}
               className={cn(
-                'pressable relative grid size-9 cursor-default place-items-center rounded-[10px] border transition-colors',
+                'pressable relative grid size-9 cursor-default place-items-center rounded-[10px] transition-colors',
                 tab === id
-                  ? 'border-accent/40 bg-accent/15 text-foreground'
-                  : 'border-transparent text-faint hover:bg-raised hover:text-foreground'
+                  ? 'bg-raised text-foreground'
+                  : 'text-faint hover:bg-raised/60 hover:text-foreground'
               )}
             >
-              {tab === id && <span className="absolute -left-[9px] h-5 w-[3px] rounded-r-[2px] bg-accent" aria-hidden />}
+              {tab === id && <span className="absolute -left-[8px] h-4 w-[2.5px] rounded-r-[2px] bg-foreground" aria-hidden />}
               <Icon className="size-[18px]" />
             </button>
           ))}
@@ -173,11 +208,12 @@ export default function App() {
           <button
             type="button"
             aria-label={showLogStrip ? 'Hide live log drawer' : 'Show live log drawer'}
+            aria-expanded={showLogStrip}
             title="Toggle Live Log Strip"
             onClick={() => setShowLogStrip((v) => !v)}
             className={cn(
-              'pressable grid size-9 cursor-default place-items-center rounded-[10px] border transition-colors',
-              showLogStrip ? 'border-border bg-raised text-foreground' : 'border-transparent text-faint hover:bg-raised hover:text-foreground'
+              'pressable grid size-9 cursor-default place-items-center rounded-[10px] transition-colors',
+              showLogStrip ? 'bg-raised text-foreground' : 'text-faint hover:bg-raised/60 hover:text-foreground'
             )}
           >
             <Terminal className="size-4" />
@@ -186,41 +222,40 @@ export default function App() {
             type="button"
             role="tab"
             aria-selected={tab === 'settings'}
-            aria-label="Settings"
+            aria-label="Settings (Ctrl+7)"
             title="Settings"
-            onClick={() => setTab('settings')}
+            onClick={() => switchTab('settings')}
             className={cn(
-              'pressable relative grid size-9 cursor-default place-items-center rounded-[10px] border transition-colors',
+              'pressable relative grid size-9 cursor-default place-items-center rounded-[10px] transition-colors',
               tab === 'settings'
-                ? 'border-accent/40 bg-accent/15 text-foreground'
-                : 'border-transparent text-faint hover:bg-raised hover:text-foreground'
+                ? 'bg-raised text-foreground'
+                : 'text-faint hover:bg-raised/60 hover:text-foreground'
             )}
           >
-            {tab === 'settings' && <span className="absolute -left-[9px] h-5 w-[3px] rounded-r-[2px] bg-accent" aria-hidden />}
+            {tab === 'settings' && <span className="absolute -left-[8px] h-4 w-[2.5px] rounded-r-[2px] bg-foreground" aria-hidden />}
             <SettingsIcon className="size-[18px]" />
           </button>
         </div>
       </aside>
 
       {/* Main Workspace Column */}
-      <div className="flex min-w-0 flex-1 flex-col">
-        {/* Top Drag Titlebar + Dock Controls */}
+      <div className="relative z-10 flex min-w-0 flex-1 flex-col">
         <header className={cn(
-          'drag flex h-10 shrink-0 items-center gap-2 border-b border-border bg-card/60',
+          'drag flex h-10 shrink-0 items-center gap-2 border-b border-border/50 bg-background/60 backdrop-blur-md',
           isMac ? 'pl-4 pr-3' : 'pl-4 pr-[144px]'
         )}>
           <span className="text-[13px] font-semibold tracking-[-0.01em]">{currentLabel}</span>
-          <span className="text-border">·</span>
+          <span className="text-faint/60">·</span>
           <span className="flex items-center gap-1.5 truncate text-[11.5px] font-medium text-muted">
             {settings.mode === 'accessibility' && <span className="size-1.5 rounded-[2px] bg-verified" aria-hidden />}
             {settings.provider === 'sarvam' ? 'Sarvam' : 'FreeLLMAPI'}
-            {settings.mode === 'accessibility' ? ' · Accessibility' : ''}
+            {settings.mode === 'accessibility' ? ' · Screen Reader Ready' : ''}
           </span>
 
           <div className="no-drag ml-auto flex items-center gap-1">
             {tab === 'assistant' && agent.messages.length > 0 && (
               <button type="button" onClick={agent.reset} aria-label="New conversation"
-                className="pressable flex h-6 cursor-default items-center gap-1 rounded-[6px] border border-border bg-raised/80 px-2 text-[11px] font-medium text-muted hover:text-foreground">
+                className="pressable flex h-6 cursor-default items-center gap-1 rounded-[6px] bg-raised/80 px-2 text-[11px] font-medium text-muted hover:text-foreground">
                 <Plus className="size-3" />New
               </button>
             )}
@@ -230,8 +265,8 @@ export default function App() {
               title={settings.dockPinned ? 'Unpin from top' : 'Pin always on top'}
               onClick={() => void window.assissbot.setPinned(!settings.dockPinned).then(setSettings)}
               className={cn(
-                'pressable grid size-6 cursor-default place-items-center rounded-[6px] border',
-                settings.dockPinned ? 'border-accent/50 bg-accent/15 text-foreground' : 'border-transparent text-faint hover:bg-raised hover:text-foreground'
+                'pressable grid size-6 cursor-default place-items-center rounded-[6px]',
+                settings.dockPinned ? 'bg-raised text-foreground' : 'text-faint hover:bg-raised/60 hover:text-foreground'
               )}
             >
               {settings.dockPinned ? <Pin className="size-3.5" /> : <PinOff className="size-3.5" />}
@@ -241,14 +276,13 @@ export default function App() {
               aria-label={settings.dockCompact ? 'Expand right panel' : 'Compact right panel'}
               title={settings.dockCompact ? 'Expand workspace' : 'Compact panel'}
               onClick={() => void window.assissbot.setCompact(!settings.dockCompact).then(setSettings)}
-              className="pressable grid size-6 cursor-default place-items-center rounded-[6px] text-faint hover:bg-raised hover:text-foreground"
+              className="pressable grid size-6 cursor-default place-items-center rounded-[6px] text-faint hover:bg-raised/60 hover:text-foreground"
             >
               {settings.dockCompact ? <PanelRightOpen className="size-3.5" /> : <PanelRightClose className="size-3.5" />}
             </button>
           </div>
         </header>
 
-        {/* On-time Reminder / Calendar Meeting Notification Banner */}
         {alertBanner && (
           <div role="alert" aria-live="assertive" className="enter flex items-center gap-2.5 border-b border-awaiting/40 bg-awaiting/10 px-4 py-2 text-[12.5px]">
             <BellRing className="size-4 shrink-0 text-awaiting" />
@@ -258,7 +292,7 @@ export default function App() {
             </div>
             {alertBanner.link && (
               <button type="button" onClick={() => window.open(alertBanner.link, '_blank')}
-                className="rounded-[6px] border border-awaiting/40 bg-card px-2 py-0.5 text-[11px] font-medium hover:bg-raised">
+                className="rounded-[6px] bg-raised px-2 py-0.5 text-[11px] font-medium hover:opacity-90">
                 Join
               </button>
             )}
@@ -277,7 +311,7 @@ export default function App() {
               amplitude={voice.amplitude} onSend={agent.send} onOrb={onOrb} onStop={stopAll}
               onApprove={agent.approve} onDeny={agent.deny}
               onDismissError={() => { agent.setError(null); voice.setError(null) }}
-              onJump={(t) => setTab(t)}
+              onJump={(t) => switchTab(t)}
             />
           )}
           {tab === 'planner' && <Planner />}
@@ -288,12 +322,11 @@ export default function App() {
           {tab === 'settings' && <Settings settings={settings} onChange={setSettings} />}
         </main>
 
-        {/* Live Multi-Process Log Drawer */}
         {showLogStrip && (
-          <section aria-label="Live runtime log drawer" className="h-[150px] shrink-0 overflow-y-auto border-t border-border bg-card px-4 py-2 font-mono text-[11px]">
+          <section aria-label="Live runtime log drawer" className="h-[144px] shrink-0 overflow-y-auto border-t border-border/60 bg-card/90 px-4 py-2 font-mono text-[11px] backdrop-blur-md">
             <div className="mb-1.5 flex items-center justify-between text-[10px] font-sans font-medium uppercase tracking-[0.08em] text-faint">
               <span>Live Multi-Process Stream</span>
-              <button type="button" onClick={() => setTab('logs')} className="hover:text-foreground">Full Logs →</button>
+              <button type="button" onClick={() => switchTab('logs')} className="hover:text-foreground">Full Logs →</button>
             </div>
             {liveLogs.length === 0 ? (
               <div className="text-faint">Waiting for events…</div>

@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 /*
- * Assissbot design tokens — obsidian zinc scale inspired by modern dark workspaces.
- * Monochrome base + violet workspace accent + semantic state colors (awaiting/verified/failed/stop).
+ * Assissbot design tokens — Vercel / GitHub monochrome scale (black, white, neutral greys).
+ * Colour is reserved strictly for live state (verified green, awaiting amber, failed/stop red).
  */
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -11,40 +11,42 @@
   --foreground: #09090b;
   --card: #fafafa;
   --card-raised: #f4f4f5;
-  --muted: #71717a;
+  --muted: #52525b;
   --faint: #a1a1aa;
   --border: #e4e4e7;
   --primary: #09090b;
   --primary-foreground: #fafafa;
-  --accent: #7c3aed;
-  --accent-foreground: #ffffff;
+  --accent: #09090b;
+  --accent-foreground: #fafafa;
   --awaiting: #b45309;
   --verified: #047857;
   --failed: #b91c1c;
   --stop: #d70015;
-  --sheen: rgba(9, 9, 11, 0.03);
-  --highlight: rgba(255, 255, 255, 0.7);
+  --sheen: rgba(9, 9, 11, 0.035);
+  --dot: rgba(9, 9, 11, 0.08);
+  --highlight: rgba(255, 255, 255, 0.8);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
 }
 
 .dark {
   --background: #09090b;
   --foreground: #fafafa;
-  --card: #101014;
-  --card-raised: #17171c;
+  --card: #101012;
+  --card-raised: #18181b;
   --muted: #a1a1aa;
   --faint: #71717a;
-  --border: #23232a;
+  --border: #232327;
   --primary: #fafafa;
   --primary-foreground: #09090b;
-  --accent: #8b5cf6;
-  --accent-foreground: #ffffff;
+  --accent: #fafafa;
+  --accent-foreground: #09090b;
   --awaiting: #ffb020;
   --verified: #34d399;
   --failed: #f87171;
   --stop: #ff453a;
-  --sheen: rgba(139, 92, 246, 0.06);
-  --highlight: rgba(255, 255, 255, 0.05);
+  --sheen: rgba(255, 255, 255, 0.055);
+  --dot: rgba(255, 255, 255, 0.075);
+  --highlight: rgba(255, 255, 255, 0.06);
 }
 
 .contrast {
@@ -64,6 +66,7 @@
   --failed: #ff6961;
   --stop: #ff453a;
   --sheen: transparent;
+  --dot: transparent;
   --highlight: transparent;
 }
 
@@ -83,8 +86,9 @@
   --color-verified: var(--verified);
   --color-failed: var(--failed);
   --color-stop: var(--stop);
-  --font-sans: "Segoe UI Variable Text", "Segoe UI", "Nirmala UI", system-ui, sans-serif;
-  --font-display: "Segoe UI Variable Display", "Segoe UI", "Nirmala UI", system-ui, sans-serif;
+  --font-sans: "Segoe UI Variable Text", "Inter", "Segoe UI", "Nirmala UI", system-ui, sans-serif;
+  --font-display: "Segoe UI Variable Display", "Inter", "Segoe UI", "Nirmala UI", system-ui, sans-serif;
+  --font-editorial: "Playfair Display", Georgia, "Times New Roman", serif;
   --radius-lg: 10px;
   --radius-xl: 12px;
   --radius-2xl: 14px;
@@ -104,12 +108,45 @@ body {
 input, textarea { user-select: text; }
 .selectable { user-select: text; }
 
-.app-backdrop {
-  background-image: radial-gradient(80% 35% at 50% 0%, var(--sheen), transparent 70%);
-}
-
 .surface-highlight {
   box-shadow: inset 0 1px 0 var(--highlight);
+}
+
+/* 21st.dev-style subtle dot grid + drifting monochrome spotlight */
+.bg-dot-matrix {
+  background-image: radial-gradient(var(--dot) 1px, transparent 1px);
+  background-size: 20px 20px;
+  mask-image: radial-gradient(ellipse 85% 65% at 50% 10%, black 20%, transparent 100%);
+}
+
+@keyframes beam-drift {
+  0%, 100% { transform: translate3d(-8%, -4%, 0) scale(1); opacity: 0.7; }
+  50% { transform: translate3d(8%, 3%, 0) scale(1.06); opacity: 1; }
+}
+.animate-beam {
+  animation: beam-drift 14s ease-in-out infinite;
+}
+
+/* 21st.dev-style specular shimmer button sweep */
+.btn-shimmer {
+  position: relative;
+  overflow: hidden;
+}
+.btn-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-110%) skewX(-18deg);
+  background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.28), transparent);
+  transition: transform 620ms var(--ease-out);
+  pointer-events: none;
+}
+.dark .btn-shimmer::after {
+  background: linear-gradient(90deg, transparent, rgba(9, 9, 11, 0.16), transparent);
+}
+.btn-shimmer:hover::after,
+.btn-shimmer:focus-visible::after {
+  transform: translateX(120%) skewX(-18deg);
 }
 
 .drag { -webkit-app-region: drag; }
@@ -138,7 +175,8 @@ input, textarea { user-select: text; }
 :focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; border-radius: 6px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .enter, .pulse-bar { animation: none; }
+  .enter, .pulse-bar, .animate-beam { animation: none; }
+  .btn-shimmer::after { display: none; }
   .pressable:active { transform: none; }
   *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
 }

@@ -669,9 +669,9 @@ internal static class Wake
 {
     private static System.Speech.Recognition.SpeechRecognitionEngine? _engine;
     private static readonly string[] WakePhrases =
-        { "hey assissbot", "assissbot", "ok assissbot", "okay assissbot", "hello assissbot", "hey assist bot", "assist bot", "hey assistant" };
+        { "hey bot", "ok bot", "okay bot", "hello bot", "hey assissbot", "assissbot", "ok assissbot", "okay assissbot", "hello assissbot", "hey assist bot", "assist bot", "hey assistant" };
     private static readonly string[] StopPhrases =
-        { "stop", "stop it", "stop assissbot", "assissbot stop", "cancel", "be quiet", "quiet", "ruko", "band karo" };
+        { "stop", "stop bot", "bot stop", "cancel bot", "stop it", "stop assissbot", "assissbot stop", "cancel", "be quiet", "quiet", "ruko", "band karo" };
 
     /**
      * Always-on, ON-DEVICE wake/stop listener (Windows' built-in recognizer — nothing leaves the
