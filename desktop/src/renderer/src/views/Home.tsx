@@ -72,7 +72,7 @@ export function Home(p: Props) {
 
   return (
     <div className="flex h-full flex-col">
-      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-4 pb-4 pt-2">
+      <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
         {p.messages.length === 0 ? <Hero userName={p.userName} handsFree={p.handsFree} hotkey={p.hotkey} onPick={p.onSend} /> : (
           <div className="space-y-3" role="log" aria-label="Conversation">
             {p.messages.map((m) => <Row key={m.id} m={m} />)}
@@ -82,20 +82,22 @@ export function Home(p: Props) {
       </div>
 
       {(status || problem) && (
-        <div className="enter flex items-center gap-2 px-4 pb-2" role="status" aria-live="polite">
-          <span className="size-2 shrink-0 rounded-full"
+        <div className="enter mx-4 mb-2 flex items-center gap-2.5 rounded-[10px] border border-border bg-card px-3 py-2" role="status" aria-live="polite">
+          <span className="size-2 shrink-0 rounded-[2px]"
             style={{ background: problem ? 'var(--failed)' : p.pending ? 'var(--awaiting)' : 'var(--foreground)' }} />
-          <span className={cn('min-w-0 flex-1 truncate text-[13px]', problem ? 'text-failed' : 'text-muted')}>{status ?? problem}</span>
+          <span className={cn('min-w-0 flex-1 truncate text-[12.5px] font-medium', problem ? 'text-failed' : 'text-muted')}>{status ?? problem}</span>
           {status ? (
-            <Button variant="destructive" size="sm" onClick={p.onStop} aria-label="Stop Assissbot"><Square className="fill-current" />Stop</Button>
+            <Button variant="destructive" size="sm" className="h-7 px-2.5" onClick={p.onStop} aria-label="Stop Assissbot">
+              <Square className="!size-3 fill-current" />Stop
+            </Button>
           ) : (
-            <Button variant="ghost" size="icon" className="size-8" onClick={p.onDismissError} aria-label="Dismiss"><X /></Button>
+            <Button variant="ghost" size="icon" className="size-7 rounded-[7px]" onClick={p.onDismissError} aria-label="Dismiss"><X className="size-3.5" /></Button>
           )}
         </div>
       )}
 
-      <div className="flex items-end gap-2 px-4 pb-20">
-        <div className="flex min-h-[52px] flex-1 items-center rounded-[18px] border border-border bg-card px-4 py-3 focus-within:border-foreground transition-colors">
+      <div className="px-4 pb-3">
+        <div className="surface-highlight flex items-end gap-2 rounded-[14px] border border-border bg-card p-1.5 pl-3.5 transition-colors focus-within:border-foreground/60">
           <textarea
             value={input}
             onChange={(e) => setInput(e.target.value)}
@@ -103,17 +105,22 @@ export function Home(p: Props) {
             rows={1}
             placeholder="Ask or tell Assissbot…"
             aria-label="Message to Assissbot"
-            className="max-h-32 w-full resize-none bg-transparent text-[14px] leading-6 text-foreground outline-none placeholder:text-faint"
+            className="max-h-32 min-h-[38px] w-full resize-none bg-transparent py-1.5 text-[13.5px] leading-6 text-foreground outline-none placeholder:text-faint"
           />
+          {input.trim() ? (
+            <Button size="icon" className="size-[38px] shrink-0 rounded-[10px]" onClick={submit} aria-label="Send">
+              <ArrowUp className="size-4" />
+            </Button>
+          ) : (
+            <Orb
+              state={orbState}
+              amplitude={p.amplitude}
+              size={38}
+              onClick={p.onOrb}
+              label={orbState === 'listening' ? 'Stop listening' : orbState === 'processing' || orbState === 'speaking' ? 'Stop Assissbot' : 'Talk to Assissbot (Ctrl+Shift+Space)'}
+            />
+          )}
         </div>
-        {input.trim() ? (
-          <Button size="icon" className="size-[52px] rounded-full" onClick={submit} aria-label="Send"><ArrowUp className="!size-5" /></Button>
-        ) : (
-          <div className="-m-[14px]">
-            <Orb state={orbState} amplitude={p.amplitude} onClick={p.onOrb}
-              label={orbState === 'listening' ? 'Stop listening' : orbState === 'processing' || orbState === 'speaking' ? 'Stop Assissbot' : 'Talk to Assissbot (Ctrl+Shift+Space)'} />
-          </div>
-        )}
       </div>
     </div>
   )
@@ -126,64 +133,67 @@ function Hero({ userName, handsFree, hotkey, onPick }: { userName: string; hands
   const keys = hotkey.replace(/Control/g, 'Ctrl').split('+').filter(Boolean)
   const h = now.getHours()
   const greet = h >= 5 && h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'
+  const dateLine = now.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' })
+
   return (
-    <div className="enter space-y-6 pt-2">
-      <Card className="p-5">
-        <div className="flex items-start justify-between">
-          <div className="flex items-center gap-1.5">
-            <span className="font-[family-name:var(--font-display)] text-[40px] font-semibold leading-none tracking-[-0.04em]">
-              {now.toLocaleDateString(undefined, { weekday: 'short' })}
+    <div className="enter space-y-5">
+      <div className="pt-1">
+        <div className="flex items-center justify-between text-[11px] font-medium uppercase tracking-[0.08em] text-faint">
+          <span>{dateLine}</span>
+          <span className="flex items-center gap-1.5 normal-case tracking-normal text-muted">
+            {handsFree ? (
+              <>
+                <span className="pulse-bar size-1.5 rounded-[2px] bg-verified" aria-hidden />
+                <span>“Hey Assissbot”</span>
+              </>
+            ) : (
+              <>
+                <Mic className="size-3 text-faint" aria-hidden />
+                <span>Hands-free off</span>
+              </>
+            )}
+            <span className="ml-1 flex items-center gap-1" aria-label={`Push to talk: ${keys.join(' plus ')}`}>
+              {keys.map((k) => (
+                <kbd key={k} className="rounded-[5px] border border-border bg-raised px-1.5 py-0.5 font-sans text-[10.5px] font-medium text-muted">{k}</kbd>
+              ))}
             </span>
-            <span className="mt-1 size-2 rounded-full bg-stop" />
-          </div>
-          <div className="text-right text-[12.5px] leading-5">
-            <div className="text-muted">{now.toLocaleDateString(undefined, { month: 'long', day: 'numeric' })}</div>
-            <div className="text-faint">{now.getFullYear()}</div>
-          </div>
-        </div>
-        <p className="mt-5 text-[19px] font-medium leading-7 tracking-[-0.02em]">
-          {greet}{userName ? `, ${userName}` : ''}.{' '}
-          <span className="text-faint">Say what you need. I'll do it on this PC, check it worked, and tell you.</span>
-        </p>
-        <div className="mt-5 flex items-center gap-2.5 border-t border-border pt-4 text-[12.5px] text-muted">
-          {handsFree ? (
-            <>
-              <span className="relative grid size-5 place-items-center" aria-hidden>
-                <span className="absolute size-2 animate-ping rounded-full bg-verified opacity-60" />
-                <span className="size-2 rounded-full bg-verified" />
-              </span>
-              <span>Listening for <span className="text-foreground">“Hey Assissbot”</span></span>
-            </>
-          ) : (
-            <><Mic className="size-4 text-faint" aria-hidden /><span>Hands-free is off</span></>
-          )}
-          <span className="ml-auto flex items-center gap-1" aria-label={`Push to talk: ${keys.join(' plus ')}`}>
-            {keys.map((k) => <kbd key={k} className="rounded-[6px] border border-border bg-raised px-1.5 py-0.5 font-sans text-[11px] text-muted">{k}</kbd>)}
           </span>
         </div>
-      </Card>
+
+        <h1 className="mt-4 font-[family-name:var(--font-display)] text-[28px] font-semibold leading-[1.15] tracking-[-0.035em]">
+          {greet}{userName ? `, ${userName}` : ''}.
+        </h1>
+        <p className="mt-1.5 text-[14px] leading-6 text-muted">
+          Say what you need. I'll do it on this PC, check it worked, and tell you.
+        </p>
+      </div>
+
       {unfinished && (
-        <Card className="enter flex items-center gap-3 p-4" role="region" aria-label="Unfinished task">
-          <span className="grid size-9 shrink-0 place-items-center rounded-full bg-raised"><History className="size-4 text-awaiting" aria-hidden /></span>
+        <Card className="enter flex items-center gap-3 border-awaiting/40 p-3.5" role="region" aria-label="Unfinished task">
+          <span className="grid size-9 shrink-0 place-items-center rounded-[10px] border border-awaiting/30 bg-awaiting/10">
+            <History className="size-4 text-awaiting" aria-hidden />
+          </span>
           <div className="min-w-0 flex-1">
-            <div className="text-[11px] font-medium uppercase tracking-[0.08em] text-awaiting">Unfinished</div>
-            <div className="truncate text-[13.5px]">{unfinished.goal}</div>
-            <div className="text-[12px] text-faint">{unfinished.steps ? `${unfinished.steps} step${unfinished.steps === 1 ? '' : 's'} done` : 'Not started'} · say “continue” or “forget it”</div>
+            <div className="text-[10.5px] font-medium uppercase tracking-[0.08em] text-awaiting">Unfinished</div>
+            <div className="truncate text-[13px] font-medium">{unfinished.goal}</div>
+            <div className="text-[11.5px] text-faint">{unfinished.steps ? `${unfinished.steps} step${unfinished.steps === 1 ? '' : 's'} done` : 'Not started'} · say “continue” or “forget it”</div>
           </div>
           <Button variant="ghost" size="sm" onClick={() => { setUnfinished(null); onPick('forget it') }}>Forget</Button>
           <Button size="sm" onClick={() => { setUnfinished(null); onPick('continue') }}>Continue</Button>
         </Card>
       )}
+
       <div>
         <SectionLabel>Try saying</SectionLabel>
-        <div className="grid grid-cols-2 gap-2.5">
+        <div className="surface-highlight grid grid-cols-2 gap-px overflow-hidden rounded-[14px] border border-border bg-border">
           {SUGGESTIONS.map(([Icon, tag, text]) => (
             <button key={text} type="button" onClick={() => onPick(text)}
-              className="pressable group min-h-[96px] cursor-default rounded-[18px] border border-border bg-card p-3.5 text-left hover:bg-raised transition-colors">
+              className="group flex min-h-[82px] cursor-default flex-col justify-between bg-card p-3.5 text-left transition-colors hover:bg-raised active:opacity-90">
               <div className="flex items-center gap-1.5 text-[10.5px] font-medium uppercase tracking-[0.08em] text-faint">
-                <Icon className="size-3.5 transition-colors group-hover:text-foreground" aria-hidden />{tag}
+                <Icon className="size-3.5 transition-colors group-hover:text-foreground" aria-hidden />
+                <span>{tag}</span>
               </div>
-              <div className="mt-2 text-[13px] leading-5">“{text}”</div>
+              <div className="mt-2 text-[12.5px] leading-[1.35] text-foreground/90">“{text}”</div>
             </button>
           ))}
         </div>
@@ -196,17 +206,17 @@ function Row({ m }: { m: ChatMessage }) {
   if (m.role === 'user') {
     return (
       <div className="enter flex justify-end">
-        <div className="selectable max-w-[85%] rounded-[18px] rounded-br-[6px] border border-border bg-raised px-3.5 py-2.5 text-[14px] leading-6">{m.text}</div>
+        <div className="selectable max-w-[85%] rounded-[12px] border border-border bg-raised px-3.5 py-2 text-[13.5px] leading-6">{m.text}</div>
       </div>
     )
   }
   if (m.role === 'assistant') {
     return (
-      <div className="enter flex gap-2.5 pr-6">
-        <span className="mt-1 grid size-[22px] shrink-0 place-items-center rounded-full bg-primary">
-          <Mark size={11} onPrimary />
+      <div className="enter flex gap-2.5 pr-4">
+        <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-[7px] bg-primary">
+          <Mark size={12} onPrimary />
         </span>
-        <p className="selectable whitespace-pre-wrap text-[14px] leading-6">{m.text}</p>
+        <p className="selectable whitespace-pre-wrap text-[13.5px] leading-6">{m.text}</p>
       </div>
     )
   }
@@ -217,8 +227,8 @@ function Row({ m }: { m: ChatMessage }) {
         : m.status === 'awaiting' || m.status === 'unconfirmed' ? [CircleDashed, 'text-awaiting']
           : [LoaderCircle, 'text-muted animate-spin']
   return (
-    <div className="relative flex items-center gap-2 pl-[30px] text-[12.5px] text-faint before:absolute before:left-[10px] before:top-[-8px] before:h-[calc(100%+16px)] before:w-px before:bg-border">
-      <span className="relative z-10 -ml-[26px] grid size-[22px] shrink-0 place-items-center rounded-full border border-border bg-background">
+    <div className="relative flex items-center gap-2 pl-[34px] text-[12.5px] text-faint before:absolute before:left-[11px] before:top-[-6px] before:h-[calc(100%+12px)] before:w-px before:bg-border">
+      <span className="relative z-10 -ml-[32px] grid size-[20px] shrink-0 place-items-center rounded-[6px] border border-border bg-background">
         <Icon className={cn('size-3', tone)} aria-hidden />
       </span>
       <span className={cn('truncate', m.status === 'running' && 'text-muted')}>{m.text}{suffix}</span>
@@ -228,15 +238,15 @@ function Row({ m }: { m: ChatMessage }) {
 
 function Confirm({ pending, onApprove, onDeny }: { pending: PendingAuthorization; onApprove: () => void; onDeny: () => void }) {
   return (
-    <Card className="enter mt-4 p-5" role="alertdialog" aria-live="assertive" aria-label="Needs your confirmation">
+    <Card className="enter mt-4 border-awaiting/40 p-4" role="alertdialog" aria-live="assertive" aria-label="Needs your confirmation">
       <div className="flex items-center gap-2 text-[12px] font-medium text-awaiting">
         <TriangleAlert className="size-3.5" /> Needs your confirmation
       </div>
-      <p className="mt-3 text-[15px] font-medium leading-6">{pending.headline}</p>
-      {pending.details && <p className="selectable mt-1.5 break-words text-[12px] leading-5 text-faint">{pending.details}</p>}
+      <p className="mt-2.5 text-[14.5px] font-medium leading-6">{pending.headline}</p>
+      {pending.details && <p className="selectable mt-1 break-words text-[12px] leading-5 text-faint">{pending.details}</p>}
       <p className="mt-2 text-[12px] leading-5 text-muted">{pending.reason} Nothing has happened yet — it runs only if you confirm, and only exactly as shown.</p>
-      <p className="mt-2 text-[12px] text-faint">Or say “confirm {pending.code}”. Say “no” to cancel.</p>
-      <div className="mt-4 grid grid-cols-2 gap-2">
+      <p className="mt-1.5 text-[11.5px] text-faint">Or say “confirm {pending.code}”. Say “no” to cancel.</p>
+      <div className="mt-3.5 grid grid-cols-2 gap-2">
         <Button variant="secondary" onClick={onDeny}>Don't do it</Button>
         <Button onClick={onApprove}><Check />Confirm</Button>
       </div>

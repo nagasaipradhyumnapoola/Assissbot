@@ -1,16 +1,23 @@
 import { useEffect, useState } from 'react'
-import { Square, TriangleAlert } from 'lucide-react'
+import { LoaderCircle, Square, TriangleAlert } from 'lucide-react'
 import type { AgentPhase } from '@shared/types'
 import { Mark } from '@/components/Mark'
+import { applyTheme, cn } from '@/lib/utils'
 
 /**
- * Floating companion — a Dynamic-Island-style pill at the top of the screen, shown while
- * Assissbot works and its main window isn't in front. Always offers STOP.
+ * Floating companion HUD — shown while Assissbot works and its main window isn't in front.
+ * Uses the same rectangular geometry (rounded-[14px] / rounded-[10px]) as the main window.
  */
 export function Companion() {
   const [phase, setPhase] = useState<AgentPhase>('idle')
   const [text, setText] = useState('Ready')
   const [last, setLast] = useState<string | null>(null)
+  const [voice, setVoice] = useState('idle')
+
+  useEffect(() => {
+    void window.assissbot.getSettings().then((s) => applyTheme(s.theme))
+    return window.assissbot.onSettingsChanged((s) => applyTheme(s.theme))
+  }, [])
 
   useEffect(() => window.assissbot.onEvent((e) => {
     if (e.type === 'phase') {
@@ -22,7 +29,6 @@ export function Companion() {
     if (e.type === 'error') setText(e.message)
   }), [])
 
-  const [voice, setVoice] = useState('idle')
   useEffect(() => window.assissbot.onVoiceState((s) => {
     setVoice(s)
     if (s === 'listening') setText('Listening — say your request')
@@ -30,32 +36,60 @@ export function Companion() {
   }), [])
 
   const busy = phase === 'understanding' || phase === 'executing' || voice === 'listening' || voice === 'transcribing'
+  const borderTone =
+    phase === 'awaiting' ? 'border-awaiting/70'
+      : phase === 'failed' ? 'border-failed/70'
+        : busy ? 'border-foreground/40'
+          : 'border-border'
+
   return (
-    <div className="flex h-screen items-start justify-center bg-transparent p-1">
-      <div className="enter flex h-[60px] w-full items-center gap-3 rounded-full border border-[#27272a] bg-black px-2.5 text-white shadow-2xl">
-        <button type="button" onClick={() => window.assissbot.openMain()} aria-label="Open Assissbot"
-          className="pressable relative grid size-10 shrink-0 cursor-default place-items-center rounded-full bg-white">
-          {busy && <span className="absolute size-12 rounded-full border-[1.5px] border-transparent border-t-white" style={{ animation: 'spin-linear 1.1s linear infinite' }} />}
-          <img src={new URL('../assets/mark.png', import.meta.url).href} alt="" className="h-[18px] invert" />
+    <div className="flex h-screen items-start justify-center bg-transparent p-1.5">
+      <div className={cn(
+        'enter surface-highlight flex h-[56px] w-full items-center gap-2.5 rounded-[14px] border bg-card/95 px-2 text-foreground shadow-[0_12px_32px_rgba(0,0,0,0.45)] backdrop-blur-xl',
+        borderTone
+      )}>
+        <button
+          type="button"
+          onClick={() => window.assissbot.openMain()}
+          aria-label="Open Assissbot"
+          className="pressable relative grid size-9 shrink-0 cursor-default place-items-center rounded-[10px] bg-primary text-primary-foreground"
+        >
+          {busy ? (
+            <LoaderCircle className="size-4 animate-spin" aria-hidden />
+          ) : (
+            <Mark size={16} onPrimary />
+          )}
         </button>
+
         <div className="min-w-0 flex-1" role="status" aria-live="polite">
           <div className="flex items-center gap-1.5 truncate text-[13px] font-medium">
-            {phase === 'awaiting' && <TriangleAlert className="size-3.5 shrink-0 text-[#ffb020]" />}
+            {phase === 'awaiting' && <TriangleAlert className="size-3.5 shrink-0 text-awaiting" />}
+            {voice === 'listening' && <span className="pulse-bar size-1.5 shrink-0 rounded-[2px] bg-verified" aria-hidden />}
             <span className="truncate">{text}</span>
           </div>
-          {last && <div className="truncate text-[11.5px] text-[#a1a1aa]">{last}</div>}
+          {last && <div className="truncate text-[11.5px] text-muted">{last}</div>}
         </div>
+
         {busy || phase === 'awaiting' ? (
-          <button type="button" onClick={() => window.assissbot.stop()} aria-label="Stop Assissbot"
-            className="pressable grid h-10 shrink-0 cursor-default place-items-center rounded-full bg-[#ff453a] px-4 text-[12.5px] font-medium">
-            <span className="flex items-center gap-1.5"><Square className="size-3 fill-current" />Stop</span>
+          <button
+            type="button"
+            onClick={() => window.assissbot.stop()}
+            aria-label="Stop Assissbot"
+            className="pressable flex h-9 shrink-0 cursor-default items-center gap-1.5 rounded-[10px] bg-stop px-3.5 text-[12.5px] font-medium text-white hover:opacity-90"
+          >
+            <Square className="size-3 fill-current" />Stop
           </button>
         ) : (
-          <button type="button" onClick={() => window.assissbot.hideCompanion()} aria-label="Hide"
-            className="pressable h-10 shrink-0 cursor-default rounded-full px-3 text-[12.5px] text-[#a1a1aa] hover:text-white">Hide</button>
+          <button
+            type="button"
+            onClick={() => window.assissbot.hideCompanion()}
+            aria-label="Hide"
+            className="pressable h-9 shrink-0 cursor-default rounded-[10px] border border-border bg-raised px-3 text-[12px] font-medium text-muted hover:text-foreground"
+          >
+            Hide
+          </button>
         )}
       </div>
-      <span className="hidden"><Mark /></span>
     </div>
   )
 }

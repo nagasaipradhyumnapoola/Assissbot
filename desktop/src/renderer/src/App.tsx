@@ -6,20 +6,13 @@ import { Activity } from '@/views/Activity'
 import { Settings } from '@/views/Settings'
 import { Onboarding } from '@/views/Onboarding'
 import { Mark } from '@/components/Mark'
-import { StatusPill } from '@/components/ui/badge'
 import { useAgent } from '@/hooks/useAgent'
 import { useVoice } from '@/hooks/useVoice'
-import { cn } from '@/lib/utils'
+import { applyTheme, cn } from '@/lib/utils'
 import { earcon } from '@/lib/earcon'
 import { serveCameraRequests } from '@/lib/camera'
 
 type Tab = 'home' | 'activity' | 'settings'
-
-function applyTheme(theme: SettingsView['theme']) {
-  const root = document.documentElement
-  root.classList.toggle('dark', theme !== 'light')
-  root.classList.toggle('contrast', theme === 'contrast')
-}
 
 export default function App() {
   const [settings, setSettings] = useState<SettingsView | null>(null)
@@ -55,7 +48,7 @@ export default function App() {
   useEffect(() => window.assissbot.onVoiceTrigger((p) => { if (p?.source !== 'wake') setTab('home'); startListening() }), [startListening])
   useEffect(() => window.assissbot.onVoiceStop(() => { voice.stopSpeaking(); voice.stopListening(); earcon.stopped() }), [voice])
 
-  // Let the companion pill mirror listening/speaking while the window is hidden.
+  // Let the companion HUD mirror listening/speaking while the window is hidden.
   useEffect(() => { void window.assissbot.reportVoiceState(voice.state) }, [voice.state])
 
   // Conversation flow: after Assissbot asks something (or needs a yes/no), listen automatically.
@@ -110,22 +103,25 @@ export default function App() {
     return () => window.removeEventListener('keydown', h)
   })
 
-  if (!settings) return <div className="grid h-full place-items-center"><Mark size={40} /></div>
+  if (!settings) return <div className="app-backdrop grid h-full place-items-center"><Mark size={36} /></div>
   if (!settings.onboarded) return <Onboarding settings={settings} onDone={setSettings} speak={(t) => void voice.speak(t)} />
 
   return (
-    <div className="relative flex h-full flex-col">
+    <div className="app-backdrop flex h-full flex-col">
       {/* Title bar (drag region; native window buttons sit at the right). */}
-      <header className="drag flex h-10 shrink-0 items-center gap-2 pl-4 pr-[150px]">
-        <Mark size={15} />
+      <header className="drag flex h-10 shrink-0 items-center gap-2 border-b border-border/60 pl-4 pr-[144px]">
+        <Mark size={14} />
         <span className="text-[13px] font-semibold tracking-[-0.01em]">Assissbot</span>
-        <StatusPill dot={settings.mode === 'accessibility' ? 'var(--verified)' : undefined} className="no-drag ml-1">
-          {settings.provider === 'sarvam' ? 'Sarvam' : 'FreeLLMAPI'}{settings.mode === 'accessibility' ? ' · Accessibility' : ''}
-        </StatusPill>
+        <span className="text-border">·</span>
+        <span className="flex items-center gap-1.5 text-[11.5px] font-medium text-muted">
+          {settings.mode === 'accessibility' && <span className="size-1.5 rounded-[2px] bg-verified" aria-hidden />}
+          {settings.provider === 'sarvam' ? 'Sarvam' : 'FreeLLMAPI'}
+          {settings.mode === 'accessibility' ? ' · Accessibility' : ''}
+        </span>
         {tab === 'home' && agent.messages.length > 0 && (
           <button type="button" onClick={agent.reset} aria-label="New conversation"
-            className="no-drag pressable ml-auto grid size-7 cursor-default place-items-center rounded-[8px] text-muted hover:bg-raised hover:text-foreground">
-            <Plus className="size-4" />
+            className="no-drag pressable ml-auto flex h-6 cursor-default items-center gap-1 rounded-[6px] border border-border bg-raised/70 px-2 text-[11px] font-medium text-muted hover:text-foreground">
+            <Plus className="size-3" />New
           </button>
         )}
       </header>
@@ -145,13 +141,17 @@ export default function App() {
         {tab === 'settings' && <Settings settings={settings} onChange={setSettings} />}
       </main>
 
-      {/* Floating pill navigation */}
-      <nav className="absolute bottom-4 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-border bg-card/95 p-1 backdrop-blur" aria-label="Sections">
+      {/* Unified docked navigation bar — no floating oval pills */}
+      <nav className="grid shrink-0 grid-cols-3 gap-1.5 border-t border-border bg-card/85 px-3 py-2 backdrop-blur-md" aria-label="Sections">
         {([['home', House, 'Home'], ['activity', ActivityIcon, 'Activity'], ['settings', SettingsIcon, 'Settings']] as const).map(([id, Icon, label]) => (
           <button key={id} type="button" onClick={() => setTab(id)} aria-current={tab === id ? 'page' : undefined} aria-label={label}
-            className={cn('pressable flex h-9 cursor-default items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium transition-colors',
-              tab === id ? 'bg-raised text-foreground' : 'text-faint hover:text-foreground')}>
-            <Icon className="size-4" />{tab === id && label}
+            className={cn(
+              'pressable flex h-9 cursor-default items-center justify-center gap-1.5 rounded-[10px] border text-[12.5px] font-medium transition-colors',
+              tab === id
+                ? 'surface-highlight border-border bg-raised text-foreground'
+                : 'border-transparent text-faint hover:bg-raised/40 hover:text-foreground'
+            )}>
+            <Icon className="size-4" /><span>{label}</span>
           </button>
         ))}
       </nav>

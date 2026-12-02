@@ -38,12 +38,19 @@ function secureWebPrefs() {
   }
 }
 
+function overlayColors(theme: Settings['theme']) {
+  if (theme === 'light') return { color: '#00000000', symbolColor: '#52525b' }
+  if (theme === 'contrast') return { color: '#00000000', symbolColor: '#ffffff' }
+  return { color: '#00000000', symbolColor: '#a1a1aa' }
+}
+
 function createMain() {
+  const theme = getSettings().theme
   main = new BrowserWindow({
     width: 460, height: 780, minWidth: 380, minHeight: 560,
-    show: false, backgroundColor: '#000000', title: 'Assissbot', icon: iconPath(),
+    show: false, backgroundColor: theme === 'light' ? '#ffffff' : '#050506', title: 'Assissbot', icon: iconPath(),
     titleBarStyle: 'hidden',
-    titleBarOverlay: { color: '#00000000', symbolColor: '#a1a1aa', height: 40 },
+    titleBarOverlay: { ...overlayColors(theme), height: 40 },
     webPreferences: { ...secureWebPrefs(), backgroundThrottling: false } // keeps listening while hidden
   })
   // Started at sign-in: stay hidden in the tray, already listening.
@@ -242,7 +249,10 @@ function registerIpc() {
     if (patch.hotkey && patch.hotkey !== before) registerHotkey()
     if (typeof patch.handsFree === 'boolean') void setHandsFree(patch.handsFree)
     if (typeof patch.startAtLogin === 'boolean' && app.isPackaged) app.setLoginItemSettings({ openAtLogin: patch.startAtLogin, args: ['--hidden'] })
-    if (patch.theme) broadcast('settings:changed', settingsView())
+    if (patch.theme) {
+      try { main?.setTitleBarOverlay({ ...overlayColors(patch.theme), height: 40 }) } catch { /* unsupported platform */ }
+      broadcast('settings:changed', settingsView())
+    }
     return settingsView()
   })
   ipcMain.handle('settings:setSecret', (_e, name: 'freeLlmKey' | 'sarvamKey', value: string) => {

@@ -3,7 +3,7 @@
 /*
  * Assissbot design tokens — shadcn-style CSS variables on a zinc scale.
  * Monochrome; colour is reserved for STATE (awaiting / verified / failed / stop).
- * Depth comes from hairline borders, not shadows. See DESIGN_SYSTEM.md.
+ * Depth comes from hairline borders and subtle surface sheen. See DESIGN_SYSTEM.md.
  */
 @custom-variant dark (&:where(.dark, .dark *));
 
@@ -21,25 +21,29 @@
   --verified: #047857;
   --failed: #b91c1c;
   --stop: #d70015;
+  --sheen: rgba(9, 9, 11, 0.03);
+  --highlight: rgba(255, 255, 255, 0.7);
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
   --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
 }
 
 .dark {
-  --background: #000000;
+  --background: #050506;
   --foreground: #fafafa;
-  --card: #0b0b0d;
-  --card-raised: #131316;
+  --card: #0c0c0e;
+  --card-raised: #151518;
   --muted: #a1a1aa;
   --faint: #71717a;
-  --border: #1f1f23;
+  --border: #222227;
   --primary: #fafafa;
   --primary-foreground: #09090b;
   --awaiting: #ffb020;
   --verified: #34d399;
   --failed: #f87171;
   --stop: #ff453a;
+  --sheen: rgba(255, 255, 255, 0.045);
+  --highlight: rgba(255, 255, 255, 0.05);
 }
 
 .contrast {
@@ -56,6 +60,8 @@
   --verified: #30d158;
   --failed: #ff6961;
   --stop: #ff453a;
+  --sheen: transparent;
+  --highlight: transparent;
 }
 
 @theme inline {
@@ -74,9 +80,9 @@
   --color-stop: var(--stop);
   --font-sans: "Segoe UI Variable Text", "Segoe UI", "Nirmala UI", system-ui, sans-serif;
   --font-display: "Segoe UI Variable Display", "Segoe UI", "Nirmala UI", system-ui, sans-serif;
-  --radius-lg: 14px;
-  --radius-xl: 20px;
-  --radius-2xl: 28px;
+  --radius-lg: 10px;
+  --radius-xl: 14px;
+  --radius-2xl: 14px;
 }
 
 html, body, #root { height: 100%; }
@@ -93,29 +99,45 @@ body {
 input, textarea { user-select: text; }
 .selectable { user-select: text; }
 
+/* Subtle ambient top sheen on the main window shell (disabled in high-contrast). */
+.app-backdrop {
+  background-image: radial-gradient(85% 42% at 50% 0%, var(--sheen), transparent 70%);
+}
+
+/* Crisp top hairline highlight for cards and docked bars. */
+.surface-highlight {
+  box-shadow: inset 0 1px 0 var(--highlight);
+}
+
 /* Window drag regions (frameless window). */
 .drag { -webkit-app-region: drag; }
 .no-drag { -webkit-app-region: no-drag; }
 
 /* Press feedback: the interface confirms it heard the click. */
-.pressable { transition: transform 160ms var(--ease-out), opacity 160ms var(--ease-out); }
+.pressable { transition: transform 160ms var(--ease-out), opacity 160ms var(--ease-out), background-color 160ms var(--ease-out), border-color 160ms var(--ease-out); }
 .pressable:active { transform: scale(0.97); }
 
-/* Entrance from 0.95 + fade (never from nothing); exit is faster. */
-@keyframes enter { from { opacity: 0; transform: scale(0.96) translateY(4px); } }
-.enter { animation: enter 240ms var(--ease-out) both; }
+/* Entrance from 0.96 + fade (never from nothing). */
+@keyframes enter { from { opacity: 0; transform: scale(0.97) translateY(4px); } }
+.enter { animation: enter 220ms var(--ease-out) both; }
 
 @keyframes spin-linear { to { transform: rotate(360deg); } }
 
+@keyframes pulse-bar {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
+}
+.pulse-bar { animation: pulse-bar 1.4s ease-in-out infinite; }
+
 /* Thin, quiet scrollbars. */
-::-webkit-scrollbar { width: 10px; height: 10px; }
-::-webkit-scrollbar-thumb { background: var(--border); border-radius: 10px; border: 3px solid var(--background); }
+::-webkit-scrollbar { width: 8px; height: 8px; }
+::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; border: 2px solid var(--background); }
 ::-webkit-scrollbar-track { background: transparent; }
 
 :focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; border-radius: 8px; }
 
 @media (prefers-reduced-motion: reduce) {
-  .enter { animation: none; }
+  .enter, .pulse-bar { animation: none; }
   .pressable:active { transform: none; }
   *, *::before, *::after { transition-duration: 0ms !important; animation-duration: 0ms !important; }
 }
