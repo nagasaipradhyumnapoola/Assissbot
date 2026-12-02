@@ -35,6 +35,7 @@ extern "C" {
 
 #[link(name = "CoreFoundation", kind = "framework")]
 extern "C" {
+    fn CFRetain(cf: CFTypeRef) -> CFTypeRef;
     fn CFRelease(cf: CFTypeRef);
     fn CFGetTypeID(cf: CFTypeRef) -> usize;
     fn CFStringGetTypeID() -> usize;
@@ -283,6 +284,7 @@ pub fn observe(ex: &HashSet<u32>, max: usize, hwnd: i64) -> Result<Value, String
                 checked: false,
                 selected: ax_bool(el, "AXSelected"),
             });
+            unsafe { CFRetain(el); }
             cache.push((rid, el as usize));
         }
 
@@ -293,6 +295,7 @@ pub fn observe(ex: &HashSet<u32>, max: usize, hwnd: i64) -> Result<Value, String
                     for i in 0..count {
                         let ch = CFArrayGetValueAtIndex(arr, i);
                         if !ch.is_null() {
+                            CFRetain(ch);
                             queue.push_back((ch, format!("{path}.{i}")));
                         }
                     }
@@ -300,6 +303,13 @@ pub fn observe(ex: &HashSet<u32>, max: usize, hwnd: i64) -> Result<Value, String
                 CFRelease(arr);
             }
         }
+        unsafe { CFRelease(el); }
+    }
+    for (el, _) in queue {
+        unsafe { CFRelease(el); }
+    }
+    if root != app_el {
+        unsafe { CFRelease(app_el); }
     }
 
     Ok(json!({ "hwnd": pid, "title": title, "process": name.to_lowercase(), "pid": pid, "elements": out }))
@@ -307,7 +317,7 @@ pub fn observe(ex: &HashSet<u32>, max: usize, hwnd: i64) -> Result<Value, String
 
 pub fn click(args: &Map<String, Value>) -> Result<Value, String> {
     let rid = args.get("runtimeId").and_then(|v| v.as_str()).unwrap_or("");
-    if let Some((_, ptr)) = ELEMENT_CACHE.lock().unwrap().iter().find(|(k, _)| k == rid).copied() {
+    if let Some(ptr) = ELEMENT_CACHE.lock().unwrap().iter().find(|(k, _)| k == rid).map(|(_, p)| *p) {
         let act = cf_str("AXPress");
         let err = unsafe { AXUIElementPerformAction(ptr as AXUIElementRef, act) };
         unsafe { CFRelease(act); }
@@ -337,7 +347,7 @@ pub fn click(args: &Map<String, Value>) -> Result<Value, String> {
 pub fn set_value(args: &Map<String, Value>) -> Result<Value, String> {
     let rid = args.get("runtimeId").and_then(|v| v.as_str()).unwrap_or("");
     let text = args.get("text").and_then(|v| v.as_str()).unwrap_or("");
-    if let Some((_, ptr)) = ELEMENT_CACHE.lock().unwrap().iter().find(|(k, _)| k == rid).copied() {
+    if let Some(ptr) = ELEMENT_CACHE.lock().unwrap().iter().find(|(k, _)| k == rid).map(|(_, p)| *p) {
         let f_key = cf_str("AXFocused");
         let v_key = cf_str("AXValue");
         let cf_val = cf_str(text);
