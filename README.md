@@ -1,7 +1,7 @@
 # Assissbot
 
-**A voice-native assistant that operates your Windows PC for you — and checks that it actually worked.**
-Built first for blind and low-vision people who use a laptop all day without a screen; useful for everyone.
+**A voice-controlled Windows assistant that helps people use their computer hands-free.**
+Designed first for blind and low-vision users. It can read interface elements, navigate apps and check the result of requested actions.
 
 Say **“Hey Assissbot”** from anywhere, ask for what you want, and Assissbot reads the screen, opens apps,
 clicks, types and navigates — then tells you what happened. Anything that sends, pays, posts, likes or
